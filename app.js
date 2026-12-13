@@ -251,6 +251,11 @@ const GRUPOS = {
     cuidados: 'Sem saltos e sem movimentos balísticos. Ajustar amplitude, carga e apoio à limitação do aluno (lesão, dor, mobilidade).'},
 };
 
+// O cuidado de "mais tempo para trocar" conforme o estilo: nas estações a troca é a da apostila (10s).
+const cuidadosDe = (g, org) => GRUPOS[g].cuidados.replace('Mais tempo para trocar de exercício.', org === 'Estações'
+  ? 'Nas estações a troca é de 10s, como na apostila: estações vizinhas perto umas das outras, e quem precisar começa o exercício com calma.'
+  : org === 'Em linha' ? 'Na troca, o professor espera todos terminarem.' : 'Mais tempo para trocar: o circuito pode ter pausa entre os exercícios (a apostila permite com ou sem pausa).');
+
 /* ==== Utilidades e memória ==== */
 const $ = q => document.querySelector(q);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -274,11 +279,33 @@ function indicado(a) {
 }
 // Temas que a apostila mostra em cada organização ("Em dupla" é circuito).
 const combina = (t, org) => TEMAS[t].org === 'os dois' || TEMAS[t].org === (org === 'Estações' ? 'Estações' : 'Circuito');
+const tipoOrg = org => org === 'Estações' ? 'estações' : 'circuito';
+// Estilo que não fecha com o número de alunos (vira outra coisa): o motivo; '' = serve.
+function naoServe(org, a = alunos) {
+  if (!a) return '';
+  if (org === 'Em dupla' && (a === 1 || a === 3)) return a === 1 ? 'precisa de 2 alunos' : 'com 3 fica um trio';
+  if (org === 'Em trio' && (a < 3 || a === 4)) return a === 4 ? 'com 4 ficam 2 duplas' : 'precisa de 3 alunos';
+  if (org === 'Estações' && a < 2) return 'precisa de mais de 1 aluno';
+  return '';
+}
+// Automático com número de alunos: os estilos indicados pela turma. Com tema escolhido que a apostila só mostra na
+// outra organização, vale a da apostila quando a turma cabe nela (estações: 1 aluno ou mais por estação; circuito:
+// em dupla ou trio, até 3 por exercício).
+function orgsDaTurma(t, manual = tema !== 'Automático') {
+  const ind = indicado(alunos); if (!ind) return null;
+  if (!manual || !t || ind.orgs.some(o => combina(t, o))) return ind;
+  const T = TEMAS[t];
+  if (T.org === 'Estações' && alunos >= N_PRINCIPAL)
+    return {orgs: ['Estações'], motivo: `A apostila mostra ${t} em estações, e a turma de ${alunos} cabe nas ${N_PRINCIPAL} estações.`};
+  if (T.org === 'Circuito' && alunos <= 3 * N_PRINCIPAL)
+    return {orgs: ['Em dupla', 'Em trio'], motivo: `A apostila mostra ${t} em circuito; com ${alunos} alunos, em dupla ou trio todos cabem nos ${N_PRINCIPAL} exercícios. O app alterna entre os dois.`};
+  return {orgs: ind.orgs, motivo: `${ind.motivo} A apostila mostra ${t} em ${tipoOrg(T.org)}: a aula usa esse exemplo da apostila.`};
+}
 // Organização da aula: o estilo escolhido; no Automático, a indicada pelo tamanho da turma; sem tamanho, a do tema.
 // "atual": a organização da aula aberta, que fica como está quando nada pede outra (tema que a apostila mostra nas duas).
 function orgDa(t, atual) {
-  if (estilo !== 'Automático') return estilo;
-  const ind = indicado(alunos);
+  if (estilo !== 'Automático' && !naoServe(estilo)) return estilo;
+  const ind = orgsDaTurma(t);
   if (ind) return ind.orgs.includes(atual) ? atual : ind.orgs.find(o => o !== (hist[0] && hist[0].org)) || ind.orgs[0];
   if (TEMAS[t].org !== 'os dois') return atual && combina(t, atual) ? atual : TEMAS[t].org;
   return atual || (hist[0] && hist[0].org === 'Circuito' ? 'Estações' : 'Circuito');   // nova aula: alterna com a anterior
@@ -454,9 +481,9 @@ function aplicarLimites() {
 const nomes = () => new Set([...aula.aq, ...aula.pr, ...aula.de].map(x => x.n));
 const cfgTema = () => TEMAS[aula.tema];
 function montarAquec(usados) { aula.aq = preencher('aq', AQUEC, usados); }
-function montar() {
+function montar(atual) {   // atual: a organização da aula aberta, que fica quando o tema escolhido também serve nela
   const t = tema !== 'Automático' ? tema : proximoTema();
-  aula = {tema: t, org: orgDa(t), grupos: [...grupos], alunos, data: new Date().toISOString(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+  aula = {tema: t, org: orgDa(t, atual), grupos: [...grupos], alunos, data: new Date().toISOString(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     modo: hist[0] && hist[0].modo === 'tempo' ? 'rep' : 'tempo', sala: {}};   // circuito: por tempo ou por repetição, alternando
   let melhor = null;
   for (let k = 0; k < 60; k++) {   // sorteia de novo se sair igual a uma aula da memória
@@ -484,9 +511,11 @@ function mudarOrg(org) {
 }
 // Escolheu algo no topo: a aula se ajusta sozinha. Muda só o necessário; refaz tudo quando muda o tema.
 function ajustar(mudou) {
-  if (!aula || mudou === 'tema') { montar(); return render(); }
+  if (!aula || mudou === 'tema') { montar(aula && aula.org); return render(); }
   const org = orgDa(aula.tema, aula.org);
   if (tema === 'Automático' && !combina(aula.tema, org)) { montar(); return render(); }   // tema não combina mais com a organização
+  if (org !== aula.org || aula.alunos !== alunos) aula.sala = {};   // a forma escolhida no "Mudar" era para outra turma ou estilo
+  if ((aula.grupos || []).join() !== grupos.join()) { aula.grupos = [...grupos]; aplicarLimites(); }   // quem está na turma vale para a aula aberta
   mudarOrg(org); aula.alunos = alunos; salvar(); render();
 }
 
@@ -580,9 +609,12 @@ const dataBR = iso => { const d = new Date(iso); return d.toLocaleDateString('pt
 // aula, pelo contexto (tamanho da turma, estilo, material, quem está na turma); "Mudar" mostra outra. Orientação nossa:
 // a apostila não fala da disposição na sala. Sem o número da turma, o quadro mostra um exemplo com 12.
 const FORMAS = {roda: 'Em roda', linha: 'Em fileiras', meialua: 'Em meia-lua', volta: 'Em volta da sala', 'volta-anti': 'Em volta da sala',
-  ida: 'Ida e volta', 'ida-anti': 'Ida e volta', duplas: 'Em duplas', trios: 'Em trios', blocos: 'Por grupo', grupos: 'Nas estações'};
+  ida: 'Ida e volta', 'ida-anti': 'Ida e volta', duplas: 'Em duplas', trios: 'Em trios', blocos: 'Por grupo', grupos: 'Nas estações',
+  'duplas-roda': 'Duplas em roda', 'trios-roda': 'Trios em roda'};
 // A forma do próprio estilo, usada no aquecimento e no desafio: a turma já fica organizada como na parte principal.
 const DO_ESTILO = {'Em linha': 'linha', 'Em dupla': 'duplas', 'Em trio': 'trios', 'Estações': 'blocos'};
+// No aquecimento e no desafio, o "Mudar" só mostra formas do mesmo estilo: em dupla continua em duplas, e assim por diante.
+const DO_ESTILO_TODAS = {'Em linha': ['linha', 'meialua'], 'Em dupla': ['duplas', 'duplas-roda'], 'Em trio': ['trios', 'trios-roda'], 'Estações': ['blocos', 'grupos']};
 // O que os exercícios da parte pedem de espaço: deitado no colchonete, salto, deslocamento, parede.
 const ANDA = ['Corrida lateral em cones', 'Farmer walk', 'Crawling'];
 const ABREV = {'Agachamento taça': 'Agach. taça', 'Agachamento com salto': 'Agach. salto', 'Swing kettlebell': 'Swing',
@@ -604,8 +636,8 @@ function formasDe(bloco) {
   if (bloco === 'pr' && aula.org === 'Em linha') return N <= 24 ? ['linha', 'meialua'] : ['linha'];
   if (bloco === 'pr' && aula.org === 'Estações') return ['volta', 'volta-anti', 'ida', 'ida-anti'];
   if (bloco === 'pr') return lotado() ? ['ida'] : ['volta', 'ida'];
-  const base = ['roda', 'linha', 'meialua'].filter(f => (f !== 'roda' || N <= 20) && (f !== 'meialua' || N <= 24)), proprio = DO_ESTILO[aula.org];
-  return proprio ? [proprio, ...(aula.org === 'Estações' ? ['grupos'] : []), ...base.filter(f => f !== proprio)] : base;
+  const cabe = f => (f !== 'roda' || N <= 20) && (f !== 'meialua' || N <= 24) && (!f.endsWith('-roda') || gruposDe(N, aula.org, aula.pr.length).length <= 8);
+  return (DO_ESTILO_TODAS[aula.org] || ['roda', 'linha', 'meialua']).filter(cabe);
 }
 // Sugestão pelo contexto; não repete a da aula anterior quando há outra boa (nas estações, alterna o sentido).
 // Mais de um grupo no mesmo posto e mais de 4 pessoas nele: só "ida e volta", onde os grupos ficam encostados na
@@ -710,15 +742,33 @@ function quadro(bloco) {
     frente(); prof(160, 36);
     const n = aula.pr.length, P = postos(N, f === 'duplas' ? 'Em dupla' : f === 'trios' ? 'Em trio' : 'Estações', n), gs = [];
     P.forEach((lista, k) => lista.forEach(tam => gs.push({tam, k})));
-    const G = gs.length, ps = gs.map(g => cacho(g.tam, S)), baixo = chao ? 18 * z : 0;
-    const cw = Math.max(...ps.map(p => vao(p)[0])) + 2 * R + extra, ch = Math.max(...ps.map(p => vao(p)[1])) + 2 * R + baixo, gap = 14 * z;
-    let cols = Math.max(1, Math.min(G, Math.floor((284 + gap) / (cw + gap)))); const rows = Math.ceil(G / cols); cols = Math.ceil(G / rows);
-    const vx = Math.min(cw + 26 * z, 284 / cols), vy = Math.min(ch + 26 * z, 140 / rows);
+    // cada grupo ocupa: o número amarelo em cima e o fundo claro (com o colchonete, se tiver); se não couber, diminui
+    const G = gs.length, ALT = 158; let ps, cols, rows, cw, ch, gap, m;
+    for (let t = 0; t < 14; t++) {
+      ps = gs.map(g => cacho(g.tam, S)); m = R + 2; gap = 8 * z;
+      cw = Math.max(...ps.map(p => vao(p)[0])) + 2 * m + extra; ch = 11.5 + Math.max(...ps.map(p => vao(p)[1])) + 2 * m + (chao ? 18 * z : 0);
+      cols = Math.max(1, Math.min(G, Math.floor((284 + gap) / (cw + gap)))); rows = Math.ceil(G / cols); cols = Math.ceil(G / rows);
+      if (rows * ch + (rows - 1) * gap <= ALT || z < 0.4) break;
+      escala(z * 0.9);
+    }
+    const vx = Math.min(cw + 26 * z, (284 + gap) / cols), vy = Math.min(ch + 20 * z, (ALT + gap) / rows), y0 = 50 + Math.max(0, (ALT - (rows * vy - gap)) / 3);
     ps.forEach((p, i) => { const l = Math.floor(i / cols), c = i % cols, na = Math.min(cols, G - l * cols);
-      const cx = 160 + (c - (na - 1) / 2) * vx - extra / 2, cy = 70 + vy * (l + 0.5) - baixo / 2 + 4;
+      const cx = 160 + (c - (na - 1) / 2) * vx - extra / 2, cy = y0 + l * vy + 11.5 + m + vao(p)[1] / 2;
       const pts = p.map(([a, b]) => [cx + a, cy + b]);
       grupo(pts, CORES[(f === 'blocos' ? gs[i].k : i) % CORES.length]);
       etiqueta(cx + extra / 2, Math.min(...pts.map(q => q[1])) - R - 8, gs[i].k + 1); });
+  } else if (f === 'duplas-roda' || f === 'trios-roda') {   // grupos em roda (espaço igual entre eles), professor no meio
+    const n = aula.pr.length, P = postos(N, aula.org, n), gs = [];
+    P.forEach((lista, k) => lista.forEach(tam => gs.push({tam, k})));
+    const G = gs.length, baixo = chao ? 18 * z : 0, cy0 = 118 - baixo / 2;
+    const rx = Math.min(116, 44 + G * 8), ry = Math.min(64 - baixo / 2, 30 + G * 5), am = [], ac = [0];
+    for (let i = 0; i <= 720; i++) am.push([rx * Math.cos(-Math.PI / 2 + i * Math.PI / 360), ry * Math.sin(-Math.PI / 2 + i * Math.PI / 360)]);
+    for (let i = 1; i <= 720; i++) ac.push(ac[i - 1] + Math.hypot(am[i][0] - am[i - 1][0], am[i][1] - am[i - 1][1]));
+    gs.forEach((g, i) => { const alvo = (i + 0.5) * ac[720] / G; let j = 0; while (ac[j] < alvo) j++;
+      const cx = 160 + am[j][0] - extra / 2, cy = cy0 + am[j][1], pts = cacho(g.tam, S).map(([u, v]) => [cx + u, cy + v]);
+      grupo(pts, CORES[i % CORES.length]);
+      etiqueta(cx + extra / 2, Math.min(...pts.map(q => q[1])) - R - 8, g.k + 1); });
+    prof(160, cy0);
   } else {   // postos: em volta da sala ou ida e volta; "grupos" = cada grupo no lugar da sua estação, sem postos
     const so = f === 'grupos', n = aula.pr.length, anti = f.endsWith('-anti'), ida = f.startsWith('ida');
     const r = ida ? [30, 80, 290, 140] : [44, 40, 276, 184], w = r[2] - r[0], h = r[3] - r[1], c1 = Math.ceil(n / 2);
@@ -793,13 +843,17 @@ function legendaSala(bloco) {
   if (f === 'roda') t.push('Em roda, com o professor no meio: todos se veem e seguem o exemplo. Um braço aberto de distância.');
   if (f === 'linha') { const r = fileiras(N, pede(bloco)).rows; t.push(`${r > 1 ? `${r} fileiras` : 'Uma fileira'} de frente para o professor${r > 1 ? ', em xadrez (cada um no vão da fileira da frente)' : ''}: todos enxergam o exemplo.`); }
   if (f === 'meialua') t.push('Em meia-lua de frente para o professor: todos veem o exemplo e o professor vê todo mundo.');
+  const calmo = (aula.grupos || []).length > 0;   // turma com restrição: cada um no seu ritmo, sem puxar o do outro
   if (f === 'duplas') t.push(bloco === 'aq' ? 'Já em duplas (mesma cor), espalhadas pela sala de frente para o professor: aquecem juntas e ficam formadas para a parte principal.'
-    : 'Em duplas (mesma cor), lado a lado: cada um faz o seu desafio e um puxa o ritmo do outro.');
+    : `Em duplas (mesma cor), lado a lado: cada um faz o seu desafio e ${calmo ? 'o parceiro ajuda a contar, cada um no seu ritmo' : 'um puxa o ritmo do outro'}.`);
   if (f === 'trios') t.push(bloco === 'aq' ? 'Já em trios (mesma cor), espalhados pela sala de frente para o professor: aquecem juntos e ficam formados para a parte principal.'
-    : 'Em trios (mesma cor), lado a lado: cada um faz o seu desafio e um puxa o ritmo dos outros.');
+    : `Em trios (mesma cor), lado a lado: cada um faz o seu desafio e ${calmo ? 'o trio ajuda a contar, cada um no seu ritmo' : 'um puxa o ritmo dos outros'}.`);
+  if (f === 'duplas-roda' || f === 'trios-roda') { const q = f === 'duplas-roda' ? ['duplas', 'juntas', 'formadas', 'a dupla'] : ['trios', 'juntos', 'formados', 'o trio'];
+    t.push(bloco === 'aq' ? `${q[0][0].toUpperCase() + q[0].slice(1)} (mesma cor) em roda, com o professor no meio: todos veem o exemplo, aquecem ${q[1]} e ficam ${q[2]} para a parte principal.`
+      : `${q[0][0].toUpperCase() + q[0].slice(1)} (mesma cor) em roda, com o professor no meio: cada um faz o seu desafio e ${calmo ? `${q[3]} ajuda a contar, cada um no seu ritmo` : `${q[3]} puxa o ritmo junto`}.`); }
   if (f === 'blocos') t.push(bloco === 'aq' ? 'Aquecem juntos, de frente para o professor, já com o seu grupo (mesma cor).'
     : 'Cada grupo junto (mesma cor), de frente para o professor: cada um faz o seu desafio e o grupo se ajuda a contar.');
-  if (bloco === 'aq' && ['duplas', 'trios', 'blocos'].includes(f)) t.push(`O número amarelo é ${f === 'blocos' ? 'a estação' : 'o posto'} onde o grupo começa a parte principal: no fim do aquecimento, vai direto para lá, sem perder tempo.`);
+  if (bloco === 'aq' && ['duplas', 'trios', 'blocos', 'duplas-roda', 'trios-roda'].includes(f)) t.push(`O número amarelo é ${f === 'blocos' ? 'a estação' : 'o posto'} onde o grupo começa a parte principal: no fim do aquecimento, vai direto para lá, sem perder tempo.`);
   const nec = pede(bloco);
   if (bloco !== 'pr' || org === 'Em linha') {   // cada um no seu lugar: o espaço que os exercícios pedem
     if (nec.chao.length) t.push(`${juntar(nec.chao)}: colchonete para cada um (retângulo claro), sem encostar no do lado.`);
@@ -827,9 +881,38 @@ function legendaSala(bloco) {
 // Topo compacto: um botão por opção, com o valor atual; tocar abre as escolhas logo abaixo (uma de cada vez).
 let aberto = null;
 const RAPIDOS = [6, 8, 10, 12, 15, 20, 25, 30];
+// Marca de cada escolha, pelo que já está escolhido nas outras: indicado, não serve (desligado), quantos mudam.
+function marcaEstilo(o) {
+  const r = naoServe(o); if (r) return {nao: r};
+  const ind = orgsDaTurma(aula && aula.tema);
+  return {tag: ind && ind.orgs.includes(o) ? 'indicado' : ''};
+}
+// A organização que a aula teria com esse tema escolhido (para mostrar onde a apostila põe o tema).
+function orgComTema(t) {
+  if (estilo !== 'Automático' && !naoServe(estilo)) return estilo;
+  const r = orgsDaTurma(t, true), atual = aula && aula.org;
+  if (r) return r.orgs.includes(atual) ? atual : r.orgs[0];
+  return atual && combina(t, atual) ? atual : TEMAS[t].org === 'os dois' ? atual || 'Circuito' : TEMAS[t].org;
+}
+// Exercícios do exemplo da apostila para o tema que a turma não faz (trocam por um seguro).
+const trocasTema = (t, org) => { const fora = foraTurma();
+  return exemplo(t, org).map(n => n in FORA_DA_SALA ? FORA_DA_SALA[n] : n).filter(n => n && fora.has(n)).length; };
+function marcaTema(t) {
+  if (t === 'Automático') return {};
+  const o = orgComTema(t), k = trocasTema(t, o), tags = [];
+  if (!combina(t, o)) tags.push(`apostila: ${tipoOrg(TEMAS[t].org)}`);
+  if (k) tags.push(`troca ${k}`);
+  return {tag: tags.join(' · ')};
+}
+function marcaGrupo(g) {
+  if (grupos.includes(g) || !aula) return {};
+  const fora = new Set(GRUPOS[g].fora), k = [...nomes()].filter(n => fora.has(n)).length;
+  return {tag: k ? `muda ${k}` : ''};
+}
 function renderOpcoes() {
-  const chips = (g, lista, on) => lista.map(v =>
-    `<button class="chip${on(v) ? ' on' : ''}" data-g="${g}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  const marcas = {estilo: marcaEstilo, tema: marcaTema, grupo: marcaGrupo};
+  const chips = (g, lista, on) => lista.map(v => { const m = (marcas[g] || (() => ({})))(v) || {};
+    return `<button class="chip${on(v) ? ' on' : ''}${m.nao ? ' nao' : ''}" data-g="${g}" data-v="${esc(v)}"${m.nao ? ` disabled title="${esc(m.nao)}"` : ''}>${esc(v)}${m.tag || m.nao ? ` <i${m.tag === 'indicado' ? ' class="ok"' : ''}>${esc(m.nao ? 'não serve' : m.tag)}</i>` : ''}</button>`; }).join('');
   const valor = {
     alunos: alunos ? `${alunos} ${alunos > 1 ? 'alunos' : 'aluno'}` : 'Quantos?',
     estilo: estilo === 'Automático' && aula ? `Auto · ${aula.org}` : estilo,
@@ -845,19 +928,50 @@ function renderOpcoes() {
       <p class="desc" id="desc-alunos">${esc(descAlunos())}</p>`,
     estilo: () => `<div class="chips">${chips('estilo', Object.keys(ESTILOS), v => v === estilo)}</div><p class="desc">${esc(descEstilo())}</p>`,
     tema: () => `<div class="chips">${chips('tema', ['Automático', ...Object.keys(TEMAS)], v => v === tema)}</div>
-      <p class="desc">${esc(tema === 'Automático' ? 'Um tema diferente a cada aula, na ordem da apostila, entre os que ela mostra para esse estilo.' : DESC_TEMAS[tema])}</p>`,
+      <p class="desc">${esc(descTema())}</p>`,
     grupo: () => `<div class="chips">${chips('grupo', Object.keys(GRUPOS), v => grupos.includes(v))}</div>
-      <p class="desc">${grupos.length ? 'A aula deixa de fora os exercícios arriscados para esse aluno. Se um movimento não tiver opção segura, aparece a versão adaptada.' : 'Marque quantos precisar. Nenhum marcado: turma sem restrição.'}</p>
+      <p class="desc">${esc(descGrupo())}</p>
       <button class="chip pronto" data-fechar>Pronto</button>`,
   };
   $('#opcoes').innerHTML = `<div class="sel">${Object.keys(rot).map(k =>
     `<button class="opt${aberto === k ? ' on' : ''}" data-abrir="${k}" aria-expanded="${aberto === k}"><small>${rot[k]}</small><b>${esc(valor[k])}</b></button>`).join('')}</div>
     ${aberto ? `<div class="painel">${painel[aberto]()}</div>` : ''}`;
 }
+// Como a turma fica dividida nesta aula (só quando a aula já é dessa turma).
+const nestaAula = () => aula && aula.alunos === alunos && divisao().txt ? ` Nesta aula: ${divisao().txt}.` : '';
 const descAlunos = () => { const ind = indicado(alunos);
-  return ind ? ind.motivo : 'Coloque quantos alunos vêm: o app já indica o estilo de aula mais prático para a turma.'; };
-const descEstilo = () => estilo !== 'Automático' ? ESTILOS[estilo]
-  : indicado(alunos) ? `Indicado pelo tamanho da turma: ${juntar(indicado(alunos).orgs)}.` : ESTILOS['Automático'];
+  return ind ? ind.motivo + nestaAula() : 'Coloque quantos alunos vêm: o app já indica o estilo de aula mais prático para a turma.'; };
+function descEstilo() {
+  const ind = orgsDaTurma(aula && aula.tema), nao = ORGS.filter(o => naoServe(o)), t = [];
+  if (estilo === 'Automático') t.push(ind ? ind.motivo : ESTILOS['Automático']);
+  else {
+    t.push(ESTILOS[estilo]);
+    if (ind && !ind.orgs.includes(estilo)) t.push(`Para ${alunos} alunos o indicado seria ${juntar(ind.orgs)}.`);
+    if (aula && !combina(aula.tema, estilo)) t.push(`O tema ${aula.tema} a apostila mostra em ${tipoOrg(TEMAS[aula.tema].org)}: a aula usa esse exemplo.`);
+  }
+  if (alunos && nestaAula()) t.push(nestaAula().trim());
+  if (nao.length) t.push(`Com ${plural(alunos, 'aluno', 'alunos')} não serve: ${nao.map(o => `${o} (${naoServe(o)})`).join(', ')}.`);
+  return t.join(' ');
+}
+function descTema() {
+  const org = aula ? aula.org : 'Circuito', t = [];
+  if (tema === 'Automático') {
+    const n = Object.keys(TEMAS).filter(k => combina(k, org)).length;
+    t.push(`Um tema diferente a cada aula, na ordem da apostila, entre os ${n} que ela mostra em ${tipoOrg(org)} (${org}).`);
+  } else {
+    t.push(DESC_TEMAS[tema]);
+    if (aula && aula.tema === tema && !combina(tema, org)) t.push(`Nesta aula (${org}) o app usa esse exemplo da apostila.`);
+  }
+  if (Object.keys(TEMAS).some(k => marcaTema(k).tag)) t.push(`Nas opções: "apostila: estações" ou "apostila: circuito" quando a apostila mostra o tema na outra organização; "troca N": exercícios do exemplo que a turma não faz e entram com outro seguro.`);
+  return t.join(' ');
+}
+function descGrupo() {
+  const t = [grupos.length ? 'A aula deixa de fora os exercícios arriscados para esse aluno. Se um movimento não tiver opção segura, aparece a versão adaptada.'
+    : 'Marque quantos precisar. Nenhum marcado: turma sem restrição.'];
+  if (aula) for (const g of grupos) t.push(`${g}: ${cuidadosDe(g, aula.org)}`);
+  if (Object.keys(GRUPOS).some(g => marcaGrupo(g).tag)) t.push('"muda N": quantos exercícios desta aula trocam se marcar.');
+  return t.join(' ');
+}
 let tAlunos;
 function mudarAlunos(n, ja) {
   alunos = Math.max(0, Math.min(99, Math.round(+n || 0))); store('ad3_alunos', alunos);
@@ -928,7 +1042,8 @@ function renderSala() {
   el.innerHTML = `<div class="partes">${Object.entries(PARTES).map(([b, nome], i) =>
     `<button class="parte${b === parte ? ' on' : ''}" data-parte="${b}" aria-pressed="${b === parte}"><small>${i + 1}. ${nome}</small><b>${esc(nomeForma(b))}</b></button>`).join('')}</div>
     ${quadro(parte)}<div class="sh"><div class="legs"><p class="leg"><b>Apostila:</b> ${esc(apostilaSala(parte))}</p>
-    <p class="leg"><b>Na sala, sugestão do app:</b> ${esc(legendaSala(parte))}</p></div><button class="mudar" data-sala="${parte}" title="Outra forma de organizar a turma">Mudar ⇄</button></div>`;
+    <p class="leg"><b>Na sala, sugestão do app:</b> ${esc(legendaSala(parte))}</p></div>${formasDe(parte).length > 1 ? `<button class="mudar" data-sala="${parte}" title="Outra forma de organizar a turma">Mudar ⇄</button>`
+      : '<span class="mudar so" title="Com esta turma e este estilo, só esta forma cabe na sala">Única que cabe</span>'}</div>`;
 }
 const sala = bloco => `<button class="vsala" data-ver="${bloco}">Na sala: ${esc(nomeForma(bloco))} · ver no quadro ↑</button>`;
 // Material: para quantos cada posto precisa servir (ou um para cada aluno, em linha).
@@ -949,7 +1064,7 @@ function render() {
     <div class="topo">${esc(aula.tema)} · cerca de ${total()} min<span>${esc(dataBR(aula.data))} · ${esc(aula.org)}${aula.alunos ? ` · ${aula.alunos} ${aula.alunos > 1 ? 'alunos' : 'aluno'}` : ''} · Aquecimento, parte principal e desafio</span></div>
     <div class="mat"><b>Material:</b> ${esc(materialAula())}${matTxt() ? ` <span>(${esc(matTxt())})</span>` : ''}</div>
     ${gs.length ? `<div class="cuidados"><b>Turma com ${esc(juntar(gs.map((g, i) => i ? g.toLowerCase() : g)))}</b><ul>
-      ${gs.map(g => `<li><b>${esc(g)}:</b> ${esc(GRUPOS[g].cuidados)}</li>`).join('')}
+      ${gs.map(g => `<li><b>${esc(g)}:</b> ${esc(cuidadosDe(g, aula.org))}</li>`).join('')}
       <li>Desafio no ritmo de cada um, sem competir por tempo. Segurança e qualidade do movimento em primeiro lugar.</li></ul></div>` : ''}
     <div class="bloco"><div class="bh"><span class="bn">1</span><h3>Aquecimento <small>· ${aquecMin()} min</small></h3>
       <button class="ic" data-refazer="aq" title="Outro aquecimento" aria-label="Outro aquecimento">↻</button></div>
@@ -979,7 +1094,7 @@ function texto() {
   return [
     `*AD3 Funcional* · ${dataBR(aula.data)}`, `Tema: ${aula.tema} · ${aula.org} · cerca de ${total()} min${aula.alunos ? ` · ${aula.alunos} ${aula.alunos > 1 ? 'alunos' : 'aluno'}` : ''}`,
     `Material: ${materialAula()}${matTxt() ? ` (${matTxt()})` : ''}`,
-    ...(gs.length ? ['', `*Turma com ${juntar(gs.map((g, i) => i ? g.toLowerCase() : g))}*`, ...gs.map(g => `${g}: ${GRUPOS[g].cuidados}`),
+    ...(gs.length ? ['', `*Turma com ${juntar(gs.map((g, i) => i ? g.toLowerCase() : g))}*`, ...gs.map(g => `${g}: ${cuidadosDe(g, aula.org)}`),
       'Desafio no ritmo de cada um, sem competir por tempo.'] : []), '',
     `*1. Aquecimento* (${aquecMin()} min)`, 'Dinâmico/mobilidade, ativando os 7 padrões · 30s cada · 2 voltas', naSala('aq'),
     ...aula.aq.flatMap((x, j) => linha(`${j + 1}. `, x, 'aq')), '',
@@ -1022,7 +1137,10 @@ $('#montar').addEventListener('click', () => { montar(); render(); renderOpcoes(
 $('#aula').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || !aula) return;
   if (b.id === 'copiar') return copiar(texto());
-  if (b.hasAttribute('data-org')) mudarOrg(ORGS[(ORGS.indexOf(aula.org) + 1) % ORGS.length]);
+  if (b.hasAttribute('data-org')) {   // o mesmo que escolher o estilo no topo, só entre os que servem para a turma
+    const ok = ORGS.filter(o => !naoServe(o)); estilo = ok[(ok.indexOf(aula.org) + 1) % ok.length]; store('ad3_estilo', estilo);
+    ajustar('estilo'); return renderOpcoes();
+  }
   if (b.hasAttribute('data-modo')) aula.modo = porRep() ? 'tempo' : 'rep';
   if (b.dataset.ver) { parte = b.dataset.ver; renderSala(); return $('#sala').scrollIntoView({behavior: 'smooth', block: 'start'}); }
   if (b.dataset.refazer) {
