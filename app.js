@@ -1,0 +1,697 @@
+'use strict';
+/* ==== Metodologia AD3 (apostila de Treinamento Funcional) ====
+   Aula, nesta ordem: 1) Aquecimento 5-10 min (dinâmico/mobilidade, preparar o corpo e ativar padrões)
+   2) Parte principal 20-30 min 3) Desafio ou finalização 5-10 min.
+   7 padrões, na ordem da apostila: agachar, dobradiça de quadril, avanço, empurrar, puxar, rotação/anti-rotação, locomoção.
+   Circuito: sequência numa ordem pré-definida, 8 a 10 exercícios, 30s a 60s, 2 a 4 voltas, individual, em dupla ou trio.
+   Estações: fixas, 30s ON / 10s OFF, rotação no sentido horário ou anti-horário, em ordem regressiva ou alternada.
+   Parte principal = o exemplo da apostila para o tema, na ordem dela, mais o que falta para os 8 exercícios da regra.
+   Desafio = um exemplo da apostila, com os exercícios, as repetições e a ordem dela.
+   Só exercícios citados na apostila.
+   Na AD3: aula de cerca de 40 min, numa sala fechada, sem máquinas. Material da sala (informado pela gerência):
+   peso do corpo, halteres leves (2 e 3 kg), kettlebell, bola (wall ball), elástico, step, cones e colchonete.
+   Fora do app por falta desse material: box squat e tríceps na caixa (caixa), flexão e remada no TRX,
+   supino (banco), barra fixa, bike ou air bike e corda naval. Num exemplo, entram no lugar (FORA_DA_SALA). */
+
+// nome, padrão, usa equipamento, alta intensidade, só por tempo (sem contar repetição), entra no aquecimento, material
+const EX = [
+  ['Agachamento','agachar',0,0,0,1,''], ['Agachamento taça','agachar',1,0,0,0,'kettlebell'],
+  ['Agachamento com salto','agachar',0,1,0,0,''], ['Thruster','agachar',1,1,0,0,'halteres ou kettlebell'], ['Wall ball','agachar',1,1,0,0,'bola'],
+  ['Swing kettlebell','dobradica',1,1,0,0,'kettlebell'], ['Levantamento terra','dobradica',1,0,0,0,'halteres ou kettlebell'],
+  ['Good morning','dobradica',0,0,0,1,'peso do corpo ou elástico'], ['Elevação pélvica','dobradica',0,0,0,1,'colchonete'],
+  ['Sumô deadlift high pull','dobradica',1,1,0,0,'kettlebell'],
+  ['Afundo alternado','avanco',0,0,0,1,''], ['Afundo com halter','avanco',1,0,0,0,'halteres'], ['Afundo lateral','avanco',0,0,0,1,''],
+  ['Afundo reverso','avanco',0,0,0,0,''], ['Step up','avanco',1,0,0,0,'step'],
+  ['Flexão','empurrar',0,0,0,1,''], ['Apoio com elevação das mãos','empurrar',0,0,0,0,''], ['Desenvolvimento','empurrar',1,0,0,0,'halteres'],
+  ['Remada','puxar',1,0,0,0,'halteres'], ['Puxada com elástico','puxar',1,0,0,1,'elástico'],
+  ['Agachamento com remada alta','puxar',1,0,0,0,'kettlebell'],
+  // Prancha é parada: fora do aquecimento, que a apostila pede dinâmico.
+  ['Prancha','rotacao',0,0,1,0,'colchonete'], ['Russian twist','rotacao',0,0,0,1,'colchonete'], ['Woodchopper','rotacao',1,0,0,0,'elástico'],
+  ['Pallof press','rotacao',1,0,0,0,'elástico'],
+  ['Abdominal borboleta','rotacao',0,0,0,0,'colchonete'], ['Abdominal remador','rotacao',0,0,0,0,'colchonete'],
+  ['Abdominal abraçar joelho alternado','rotacao',0,0,0,0,'colchonete'], ['Abdominal cris cross','rotacao',0,0,0,0,'colchonete'],
+  ['Polichinelo','locomocao',0,1,0,1,''], ['Corrida estacionária','locomocao',0,0,1,1,''], ['Corrida lateral em cones','locomocao',1,1,1,1,'cones'],
+  ['Step lateral','locomocao',1,0,0,0,'step'], ['Step frontal','locomocao',1,0,0,0,'step'], ['Farmer walk','locomocao',1,0,1,0,'halteres ou kettlebell'],
+  ['Crawling','locomocao',0,0,1,0,''],
+  ['Burpee','cardio',0,1,0,0,''], ['Burpee + step up','cardio',1,1,0,0,'step'], ['Escalador','cardio',0,1,0,0,''], ['Escalada no step','cardio',1,1,0,0,'step'],
+].map(([n, p, c, i, t, aq, m]) => ({n, p, c: !!c, i: !!i, t: !!t, aq: !!aq, m}));
+const PADROES = ['agachar', 'dobradica', 'avanco', 'empurrar', 'puxar', 'rotacao', 'locomocao'];   // ordem da apostila
+const minus = n => n[0].toLowerCase() + n.slice(1);   // só a primeira letra: siglas (TRX) ficam
+const juntar = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + minus(a[a.length - 1]) : a[0];
+const POR_NOME = Object.fromEntries(EX.map(e => [e.n, e]));
+// Vídeo curtíssimo de cada exercício (horizontal, mudo, 2 repetições, sem texto): videos/<nome-do-exercicio>.mp4.
+// Só entra vídeo de pessoa fazendo o movimento com o material da sala, sem letra, logo ou marcação.
+// Vêm de vídeos do YouTube com licença Creative Commons (Atribuição): ad3-funcional/preparar-previa.py tira da prévia
+// da busca (ou preparar-video.sh, de um vídeo baixado). Cada um entra aqui com o crédito: exercício, id do vídeo,
+// canal, título. A lista de vídeos sai daqui.
+const CREDITOS = [
+  ['Agachamento', 'bNblnMSbZOQ', 'STRENGTH by Virginia Finol', 'Air Squat'],
+  ['Agachamento com salto', 'SDnwygJxdts', 'STRENGTH by Virginia Finol', 'Jumping Air Squat'],
+  ['Wall ball', 'e0a0ryI4AUw', 'STRENGTH by Virginia Finol', 'Wall Ball'],
+  ['Swing kettlebell', 'xQjxm84wabU', 'STRENGTH by Virginia Finol', 'Russian KB Swing'],
+  ['Afundo alternado', 'eV6iHlQO01A', 'STRENGTH by Virginia Finol', 'Lunges'],
+  ['Afundo com halter', 'zkCdR9hUfnA', 'STRENGTH by Virginia Finol', 'DB Suitcase Lunges'],
+  ['Flexão', 'WH9Gl_4oBPU', 'STRENGTH by Virginia Finol', 'Push Up'],
+  ['Apoio com elevação das mãos', 'N4sAjGrpTCQ', 'STRENGTH by Virginia Finol', 'Push Up Hand Release'],
+  ['Desenvolvimento', 'OIaE2WcV2rM', 'STRENGTH by Virginia Finol', 'DB Strict Press'],
+  ['Levantamento terra', 'LZxXKLmDZrE', 'STRENGTH by Virginia Finol', 'DB Deadlift'],
+  ['Remada', '9ACSyBlz66M', 'STRENGTH by Virginia Finol', 'DB Bent Over Row'],
+  ['Burpee', '7Vni8mMbJJI', 'STRENGTH by Virginia Finol', 'Burpees'],
+  ['Prancha', '4_cA-M8Caq4', 'Sable Keith', 'Full Plank Exercise'],
+  ['Elevação pélvica', 'HsCUeZWoUrw', 'Sleek Technique - Ballet Fitness', 'How to do a glute bridge correctly'],
+  ['Corrida estacionária', '6HxpqVa3MhY', 'Coach Bobby Bluford', 'Jog In Place'],
+  ['Polichinelo', 'ILY4735va0M', 'Aerobics Run', 'Polichinelo 30 Segundos'],
+  ['Step up', 'BqqJ9aNOBV4', 'BNYUM', '45 Minute: Full Body Aerobic Stepper Workout'],
+  ['Woodchopper', 'mlS5lhdI9Eo', 'TGRIP', 'Woodchopper w/ TGRIP Resistance Bands'],
+  ['Russian twist', 'F7DXSVVcNxQ', 'Mark Ant', 'Improve Oblique Strength - Seated Russian Twist Exercise'],
+  ['Abdominal remador', 'NpawMFftNEU', 'Coach Bobby Bluford', 'Weighted Knee Tucks'],
+  ['Crawling', '76vnSUhEmrs', 'ALLOUT Performance Training', 'Bear Crawl'],
+  ['Abdominal cris cross', 'zl_DjjcLYAE', "Farhan's Thought", 'How To Do Bicycle Crunch'],
+  ['Puxada com elástico', 'PZZl2xiz_dM', 'Get Fit Done', 'Overhead Band Lat Pull-Downs']];
+// Shorts do YouTube já escolhidos: vertical, até 15 s, só a pessoa fazendo o movimento com o material da sala, sem
+// texto de dica, nome ou marcação de músculo. Tocam no player do próprio YouTube (que tem reiniciar e avançar).
+// Escolhido uma vez, fica salvo aqui: não pesquisar de novo. [exercício, id, canal, título, segundos]
+const SHORTS = [
+  ['Agachamento', 'eUy9DpornNI', 'Top Tier Fitness', 'Air Squat', 8],
+  ["Agachamento taça", 'PP4XRTIIyRI', "Coach Cass | IFBB Wellness Pro", "Kettlebell Goblet Squat", 15],
+  ["Agachamento com salto", 'IfqrxS_-8oU', "Girls Gone Strong | Women's Health & Fitness", "Jump Squats", 8],
+  ["Thruster", '9AU7ghQJaLs', "Faith Mosley", "Dumbbell Thruster", 15],
+  ["Swing kettlebell", 'moK1eINw7NY', "Movement Physio", "Kettlebell Swing (Russian)", 9],
+  ["Good morning", 'tNLDpesr1IE', "Home Park Fitness", "Bodyweight Good Mornings", 8],
+  ["Elevação pélvica", 'mSuDY5J0Fwo', "Fit Family Physical Therapy", "Double leg glute bridge", 12],
+  ["Sumô deadlift high pull", 'VThyBskNpXw', "Unit Fitness", "Kettlebell Sumo Deadlift High Pull (KB SDHPs)", 6],
+  ["Afundo alternado", 'znEIXTGPCV0', "Amber Demo Video", "Alternating Lunges", 10],
+  ["Afundo com halter", 'TwEH620Pn6A', "No Cheat Gains", "DUMBBELL LUNGES (PROPER FORM)", 11],
+  ["Afundo lateral", '8ANwlFziwtk', "The Strong Collective", "Dumbbell Lateral Lunge", 11],
+  ["Step up", 'S9uzCELLo_0', "Margaux Schmidt Fit", "Step Ups each Leg", 12],
+  ["Apoio com elevação das mãos", 'J1Qf3vrXffk', "High Performance HQ", "HR Push-Ups", 6],
+  ["Puxada com elástico", 'RMqMUiHW5eQ', "Be Healthy Be Well", "Band Lat Pull Down", 11],
+  ["Agachamento com remada alta", 'Q0rlKtS8SjI', "SweatwithSarah", "KB squat to high pull", 7],
+  ["Pallof press", '99evyH71IWs', "Queens University of Charlotte Sports Performance", "Band Pallof Press", 8],
+  ["Abdominal borboleta", 'xxeNQiSDNLw', "John Hazdovac", "Butterfly Sit-ups", 12],
+  ["Abdominal remador", 'x2umFUuBLRw', "Tiffany LeRoy - Envision Personalized Training", "Seated Knee Tucks", 7],
+  ["Abdominal abraçar joelho alternado", 'b1a_k8lmPaQ', "YouFit4Seasons", "Ab Challenge (Day 8): Single-Leg Knee Hugs (Alternate Legs)", 9],
+  ["Polichinelo", 'yg3KQQn3QWg', "Girls Gone Strong | Women's Health & Fitness", "Jumping Jacks", 6],
+  ["Corrida estacionária", 'uOY1rxnFY9w', "Top Tier Fitness CLT", "How to Jog in place", 7],
+  ["Corrida lateral em cones", 'dLhXInyyHzI', "Body Dynamics Inc", "Lateral Shuffle Around Cones", 10],
+  ["Step lateral", 'kptNOiOTBgA', "SweatwithSarah", "Lateral bench step overs", 6],
+  ["Farmer walk", '5LKllcK6PfQ', "Bryan Fuel Your Gainz", "Dumbbell Farmer Walk (Loaded Carry)", 5],
+  ["Crawling", 'iuR17xUXLeA', "Spine Science Front Desk", "Bear Crawl Exercise", 7],
+  ["Burpee + step up", 'rfW0zMwjBws', "Inline Fitness", "Step Burpees rs05", 10],
+  ["Escalada no step", 't42ijDv6BrQ', "Inline Fitness", "Step Mountain Climbers rs06", 6],
+];
+const SHORT = Object.fromEntries(SHORTS.map(s => [s[0], s]));
+const CLIPES = new Set(CREDITOS.map(c => c[0]));
+const VIDEOS = new Set([...CLIPES, ...SHORTS.map(s => s[0])]);
+// O player do YouTube só abre numa página de site (http/https): no arquivo do celular (file://) dá "Error 153", e o
+// visualizador do Claude bloqueia player de outro site. Aí fica o vídeo curto da pasta videos/ e o link do Short.
+let ytOk = /^https?:$/.test(location.protocol), ytRespondeu = false;
+document.addEventListener('securitypolicyviolation', e => { if (ytOk && /youtube/.test(e.blockedURI)) { ytOk = false; render(); } });
+addEventListener('message', e => { if (/youtube/.test(e.origin)) ytRespondeu = true; });
+const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Material ao lado do nome, quando o nome não diz (colchonete fica só na lista da aula).
+const sem = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function etiqueta(n) {
+  const e = POR_NOME[n]; if (!e || !e.m || e.m === 'colchonete') return '';
+  return e.m.split(' ou ').some(x => sem(n).includes(sem(x).slice(0, 5))) ? '' : e.m;
+}
+const ORDEM_MAT = ['halteres', 'kettlebell', 'bola', 'elástico', 'step', 'cones', 'colchonete'];
+const materialAula = () => {
+  const tem = new Set([...aula.aq, ...aula.pr, ...aula.de].flatMap(x => (POR_NOME[x.n]?.m || '').split(' ou ')));
+  const lista = ORDEM_MAT.filter(m => tem.has(m));
+  return lista.length ? lista.join(', ') : 'só o peso do corpo';
+};
+const videoSrc = n => (window.VIDEOS_INLINE && window.VIDEOS_INLINE[slug(n)]) || 'videos/' + slug(n) + '.mp4';
+
+// Temas = exemplos da apostila, com os exercícios na ordem dela. org: onde a apostila mostra o tema.
+// Corpo inteiro tem um exemplo de circuito e outro de estações; os outros temas, um só.
+const TEMAS = {
+  'Corpo inteiro': {org: 'os dois', ex: {
+    'Circuito': ['Agachamento', 'Flexão', 'Thruster', 'Prancha', 'Afundo alternado', 'Polichinelo'],
+    'Estações': ['Corda naval', 'Remada no TRX', 'Agachamento taça', 'Step up', 'Wall ball', 'Afundo com halter', 'Prancha', 'Desenvolvimento']}},
+  'Força funcional': {org: 'Circuito', carga: true, ex: {
+    'Circuito': ['Agachamento taça', 'Flexão', 'Swing kettlebell', 'Step lateral', 'Burpee', 'Escalador']}},
+  'Resistência muscular e cardio': {org: 'Circuito', intenso: true, ex: {
+    'Circuito': ['Polichinelo', 'Agachamento com salto', 'Escalada no step', 'Step frontal', 'Burpee', 'Step up']}},
+  'HIIT funcional / alta intensidade': {org: 'Circuito', intenso: true, ex: {
+    'Circuito': ['Burpee', 'Swing kettlebell', 'Agachamento com salto', 'Flexão', 'Wall ball', 'Abdominal remador']}},
+  'Treino corporal total com peso corporal': {org: 'Circuito', semCarga: true, ex: {
+    'Circuito': ['Agachamento', 'Afundo alternado', 'Flexão', 'Escalador', 'Abdominal borboleta', 'Corrida estacionária']}},
+  'Metabólico / HIIT': {org: 'Estações', intenso: true, ex: {
+    'Estações': ['Bike ou air bike', 'Burpee + step up', 'Agachamento com salto', 'Corrida lateral em cones', 'Corda naval', 'Thruster']}},
+  'Força e estabilidade': {org: 'Estações', carga: true, ex: {
+    'Estações': ['Flexão no TRX', 'Swing kettlebell', 'Agachamento com remada alta', 'Step lateral', 'Elevação pélvica', 'Polichinelo']}},
+};
+const TEMA_ANTIGO = {'Peso corporal': 'Treino corporal total com peso corporal'};
+// Exercício de um exemplo que pede material que a sala não tem: o que entra no lugar.
+// null = um cardio intenso da apostila, sorteado (corda naval e bike têm esse papel nos exemplos).
+const FORA_DA_SALA = {'Remada no TRX': 'Remada', 'Flexão no TRX': 'Flexão', 'Tríceps na caixa': 'Flexão', 'Corda naval': null, 'Bike ou air bike': null};
+const N_PRINCIPAL = 8;   // regra do circuito: 8 a 10 exercícios; os exemplos têm 6 (ou 8), o app completa até 8
+// O exemplo do tema para a organização: "Em dupla" é circuito; se o tema só tem exemplo na outra, usa esse.
+const exemplo = (t, org) => { const ex = TEMAS[t].ex; return ex[org === 'Estações' ? 'Estações' : 'Circuito'] || Object.values(ex)[0]; };
+// Aquecimento: um exercício leve de cada padrão, na ordem da apostila, 30s cada, 2 voltas.
+const AQUEC = PADROES;
+// Desafios = os exemplos da apostila: exercícios, repetições e ordem iguais aos dela.
+// Fora: RFT 30 polichinelos + 30 elevações pélvicas e RFT 10 burpees + 20 agachamentos com salto (a apostila não diz quantas rodadas).
+const EMOM = 'Minuto 1: o 1º exercício, minuto 2: o 2º, minuto 3: o 3º; o que sobrar do minuto descansa. 3 rodadas. Repetições da apostila, calculadas para 45s em velocidade moderada a rápida. O exemplo tem 4 exercícios e 16 min: aqui ficam os 3 primeiros e 3 rodadas, para caber nos 5 a 10 min do desafio.';
+const CHIPPER = 'Uma linha de cada vez, na ordem, sem pular: só passa para a próxima depois de terminar as repetições. No menor tempo possível.';
+const DESAFIOS = [
+  {id: 'emom1', nome: 'EMOM 9 min', tempo: '9 min', txt: EMOM,
+    linhas: [[30, 'Agachamento com salto'], [12, 'Apoio com elevação das mãos'], [15, 'Desenvolvimento']]},
+  {id: 'emom2', nome: 'EMOM 9 min', tempo: '9 min', txt: EMOM,
+    linhas: [[30, 'Agachamento com salto'], [8, 'Apoio com elevação das mãos'], [15, 'Abdominal remador']]},
+  {id: 'amrap8', nome: 'AMRAP 8 min', tempo: '8 min', txt: 'Maior número de rounds possível em 8 min.',
+    linhas: [[15, 'Agachamento com salto'], [12, 'Abdominal abraçar joelho alternado'], [25, 'Polichinelo']]},
+  {id: 'amrap10', nome: 'AMRAP 10 min', tempo: '10 min', txt: 'Maior número de rounds possível em 10 min.',
+    linhas: [[15, 'Agachamento com salto'], [12, 'Desenvolvimento'], [15, 'Swing kettlebell']]},
+  {id: 'rft3', nome: 'RFT 3 rodadas', tempo: '5 a 10 min', txt: '3 rodadas no menor tempo possível.',
+    linhas: [[15, 'Swing kettlebell'], [10, 'Abdominal borboleta'], [8, 'Burpee']]},
+  {id: 'rft21', nome: 'RFT 21-15-9', tempo: '5 a 10 min', txt: 'Rodada 1: 21 e 75, rodada 2: 15 e 60, rodada 3: 9 e 45. No menor tempo possível.',
+    linhas: [['21-15-9', 'Burpee'], ['75-60-45', 'Polichinelo']]},
+  {id: 'rftpir', nome: 'RFT pirâmide', tempo: '5 a 10 min', txt: 'Sobe e desce a pirâmide com os 2 exercícios, rodada a rodada. No menor tempo possível.',
+    linhas: [['5-10-15-20-15-10-5', 'Thruster'], ['10-20-30-40-30-20-10', 'Polichinelo']]},
+  {id: 'rft15', nome: 'RFT 15-12-9-6-3', tempo: '5 a 10 min', txt: 'Os 2 exercícios a cada rodada, as repetições caindo. No menor tempo possível.',
+    linhas: [['15-12-9-6-3', 'Sumô deadlift high pull'], ['15-12-9-6-3', 'Abdominal cris cross']]},
+  {id: 'chipper1', nome: 'CHIPPER', tempo: '5 a 10 min', txt: CHIPPER,
+    linhas: [[150, 'Agachamento com salto'], [75, 'Polichinelo'], [100, 'Agachamento com salto'], [60, 'Polichinelo'], [50, 'Agachamento com salto'], [45, 'Polichinelo']]},
+  {id: 'chipper2', nome: 'CHIPPER', tempo: '5 a 10 min', txt: CHIPPER,
+    linhas: [[120, 'Agachamento com salto'], [60, 'Swing kettlebell'], [90, 'Agachamento com salto'], [40, 'Swing kettlebell'], [60, 'Agachamento com salto'], [20, 'Swing kettlebell']]},
+  {id: 'chipper3', nome: 'CHIPPER', tempo: '5 a 10 min', txt: CHIPPER,
+    linhas: [[50, 'Polichinelo'], [50, 'Agachamento com salto'], [50, 'Tríceps na caixa'], [50, 'Abdominal remador'], [50, 'Afundo alternado'], [50, 'Burpee']]},
+  {id: 'death', nome: 'DEATH BY', tempo: 'até 10 min', txt: 'Exercícios do exemplo da apostila. Parecido com o EMOM: a cada minuto, os exercícios, e as repetições vão aumentando (1, 2, 3...), como diz a definição. Segue até não completar dentro do minuto.',
+    linhas: [['', 'Agachamento'], ['', 'Swing kettlebell'], ['', 'Flexão']]},
+];
+const DES = Object.fromEntries(DESAFIOS.map(d => [d.id, d]));
+
+// Estilo da aula = tipos de organização da apostila.
+const ESTILOS = {
+  'Automático': 'O tema define, como nos exemplos da apostila.',
+  'Circuito': 'Sequência de 8 a 10 exercícios numa ordem pré-definida, com ou sem pausa entre eles, 30s a 60s cada, 2 a 4 voltas. Dinâmico e fácil de organizar em grupo.',
+  'Estações': 'Estações fixas, cada grupo numa estação, 30s ON / 10s OFF. Todos trocam no sentido horário ou anti-horário, seguindo em ordem regressiva ou alternada. Ideal para grupos grandes.',
+  'Em dupla': 'O circuito feito em dupla, como a apostila permite (individual, dupla ou trio).',
+};
+const ORGS = ['Circuito', 'Estações', 'Em dupla'];
+const DESC_TEMAS = Object.fromEntries(Object.entries(TEMAS).map(([t, T]) => [t, Object.entries(T.ex).map(([o, l]) => {
+  const trocados = l.filter(n => n in FORA_DA_SALA);
+  return `${o === 'Estações' ? 'Estações' : 'Circuito'} da apostila: ${juntar(l.map(minus))}.` +
+    (trocados.length ? ` ${juntar(trocados)} ${trocados.length > 1 ? 'entram' : 'entra'} com outro exercício: a sala não tem o material.` : '') +
+    (l.length < N_PRINCIPAL ? ` Mais ${N_PRINCIPAL - l.length} para chegar aos ${N_PRINCIPAL} da regra.` : '');
+}).join(' ')]));
+// Grupos especiais. A apostila pede adaptar, progredir ou regredir conforme o aluno, com a segurança em primeiro lugar;
+// estes cuidados são orientações gerais de segurança. A aula da turma continua a mesma, e cada exercício arriscado
+// para o grupo ganha uma opção adaptada (mesmo padrão de movimento).
+const IMPACTO = ['Agachamento com salto', 'Polichinelo', 'Burpee', 'Burpee + step up', 'Corrida lateral em cones'];
+const BALISTICO = ['Swing kettlebell', 'Sumô deadlift high pull'];
+// Regressão preferida de cada exercício arriscado (mesmo padrão, menos impacto); sem ela, o app procura no mesmo padrão.
+const ALTERNATIVA = {
+  'Agachamento com salto': 'Agachamento', 'Polichinelo': 'Corrida estacionária', 'Burpee': 'Step frontal',
+  'Burpee + step up': 'Step up', 'Escalador': 'Step frontal', 'Escalada no step': 'Step frontal',
+  'Corrida lateral em cones': 'Step lateral', 'Swing kettlebell': 'Levantamento terra', 'Sumô deadlift high pull': 'Levantamento terra',
+  'Apoio com elevação das mãos': 'Flexão',
+  'Elevação pélvica': 'Good morning', 'Prancha': 'Pallof press', 'Russian twist': 'Pallof press',
+};
+const GRUPOS = {
+  'Gestantes': {fora: [...IMPACTO, ...BALISTICO, 'Elevação pélvica', 'Prancha', 'Russian twist', 'Abdominal borboleta',
+    'Abdominal remador', 'Abdominal abraçar joelho alternado', 'Abdominal cris cross', 'Apoio com elevação das mãos', 'Escalador',
+    'Escalada no step'],
+    cuidados: 'Só com liberação médica. Intensidade moderada: ela precisa conseguir conversar. Sem saltos, sem deitar de barriga para cima e sem abdominal. Água por perto; parar se tiver tontura, dor ou falta de ar.'},
+  'Obesos': {fora: [...IMPACTO, 'Apoio com elevação das mãos'],
+    cuidados: 'Baixo impacto, sem saltos. Pausa quando precisar. Reduzir amplitude e carga e evitar descer e subir do chão muitas vezes.'},
+  'Idosos': {fora: [...IMPACTO, ...BALISTICO, 'Apoio com elevação das mãos'],
+    cuidados: 'Ritmo controlado, sem saltos. Mais tempo para trocar de exercício. Professor perto nos exercícios de equilíbrio (step, afundo). Carga leve e técnica em primeiro lugar.'},
+  'Com limitação': {fora: [...IMPACTO, ...BALISTICO],
+    cuidados: 'Sem saltos e sem movimentos balísticos. Ajustar amplitude, carga e apoio à limitação do aluno (lesão, dor, mobilidade).'},
+};
+
+/* ==== Utilidades e memória ==== */
+const $ = q => document.querySelector(q);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const sorteia = arr => arr[Math.floor(Math.random() * arr.length)];
+let tema = load('ad3_tema', 'Automático');
+if (TEMA_ANTIGO[tema]) tema = TEMA_ANTIGO[tema];
+if (tema !== 'Automático' && !TEMAS[tema]) tema = 'Automático';
+let estilo = load('ad3_estilo', 'Automático');
+let grupos = load('ad3_grupos', []);
+let alunos = load('ad3_alunos', 0);   // tamanho da turma; 0 = não informado
+// Organização indicada pelo tamanho da turma. A apostila: circuito "fácil de organizar em grupo" e pode ser
+// individual, em dupla ou trio; estações "ideal para grupos grandes". Os cortes (até 9, 10 a 15, 16 ou mais) são nossos.
+function indicado(a) {
+  if (!a) return null;
+  if (a <= 9) return {org: 'Circuito', motivo: 'Turma pequena: circuito individual, todos na mesma sequência e o professor vê todo mundo.'};
+  if (a <= 15) return {org: 'Em dupla', motivo: 'Turma média: circuito em dupla, que a apostila permite. Precisa de metade do material e do espaço.'};
+  return {org: 'Estações', motivo: 'Turma grande: estações, que a apostila indica para grupos grandes. Cada grupo numa estação, com o material dela.'};
+}
+// Temas que a apostila mostra em cada organização ("Em dupla" é circuito).
+const combina = (t, org) => TEMAS[t].org === 'os dois' || TEMAS[t].org === (org === 'Estações' ? 'Estações' : 'Circuito');
+// Organização da aula: o estilo escolhido; no Automático, a indicada pelo tamanho da turma; sem tamanho, a do tema.
+// "atual": a organização da aula aberta, que fica como está quando nada pede outra (tema que a apostila mostra nas duas).
+function orgDa(t, atual) {
+  if (estilo !== 'Automático') return estilo;
+  const ind = indicado(alunos); if (ind) return ind.org;
+  if (TEMAS[t].org !== 'os dois') return TEMAS[t].org;
+  return atual || (hist[0] && hist[0].org === 'Circuito' ? 'Estações' : 'Circuito');   // nova aula: alterna com a anterior
+}
+let aula = load('ad3_aula_v3', null);
+try { localStorage.removeItem('ad3_aula_v2'); } catch {}   // formato antigo da aula aberta (a memória continua)
+if (aula && (!TEMAS[aula.tema] || !DES[aula.des] ||
+  ![...(aula.aq || []), ...(aula.pr || []), ...(aula.de || [])].every(x => POR_NOME[x.n]))) aula = null;   // tinha exercício que saiu do app
+// Memória interna (não aparece na tela): as aulas montadas nos últimos 15 dias, e no mínimo as 15 últimas.
+// Nenhuma aula nova sai igual a uma delas, nem com a mesma parte principal. As 3 mais novas também servem para variar
+// tema, desafio e exercícios de uma aula para a outra.
+const MEMORIA_AULAS = 15, MEMORIA_DIAS = 15;
+let hist = load('ad3_hist_v2', []).map(h => TEMA_ANTIGO[h.tema] ? {...h, tema: TEMA_ANTIGO[h.tema]} : h);
+const ultimas = () => hist.slice(0, 3);
+const recentes = () => new Set(ultimas().flatMap(h => h.nomes || []));
+const assinatura = a => [a.tema, a.org, ...['aq', 'pr', 'de'].map(k => k + ':' + a[k].map(x => x.n).join(',')), 'des:' + a.des].join('|');
+const assinaturaPr = a => a.pr.map(x => x.n).join(',');
+const idDa = a => a.id || a.data;
+// 0 = aula nova; quanto maior, pior: repetir a aula inteira pesa mais que repetir só a parte principal, e repetir
+// uma aula recente pesa mais que uma antiga (posição 0 da memória = a mais nova).
+function repeticao(a) {
+  const s = assinatura(a), p = assinaturaPr(a), outras = hist.filter(h => h.id !== idDa(a));
+  let i = outras.findIndex(h => h.sig === s); if (i >= 0) return 2000 - i;
+  i = outras.findIndex(h => h.pr === p); return i >= 0 ? 1000 - i : 0;
+}
+function lembrar() {   // grava a aula aberta na memória (atualiza se for a mesma aula, depois de trocas)
+  const agora = Date.now(), e = {id: idDa(aula), quando: aula.data, tema: aula.tema, org: aula.org, des: aula.des, sig: assinatura(aula), pr: assinaturaPr(aula),
+    nomes: aula.pr.map(x => x.n).concat(aula.de.map(x => x.n))};
+  hist = [e, ...hist.filter(h => h.id !== e.id)]
+    .filter((h, i) => i < MEMORIA_AULAS || agora - Date.parse(h.quando || h.id) < MEMORIA_DIAS * 864e5).slice(0, 300);
+  store('ad3_hist_v2', hist);
+}
+
+/* ==== Montagem ==== */
+// Grupos marcados limitam os exercícios: o app só usa o que é seguro para todos da turma. Ordem de busca:
+// 1) o movimento pedido, seguro; 2) um parecido, seguro; 3) os dois de novo aceitando material no tema com peso corporal
+// (segurança antes do tema); 4) só se não houver nenhum seguro, o pedido com a opção adaptada.
+const foraTurma = () => new Set((aula && aula.grupos || []).flatMap(g => GRUPOS[g] ? GRUPOS[g].fora : []));
+function candidatos(filtro, relaxado, cfg, excluir) {
+  const fora = foraTurma(), sc = !!cfg.semCarga;
+  for (const [f, seguro, semCarga] of [[filtro, true, sc], [relaxado, true, sc], [filtro, true, false], [relaxado, true, false], [filtro, false, sc]]) {
+    if (!f) continue;
+    const pool = EX.filter(e => f(e) && !(semCarga && e.c) && !excluir.has(e.n) && !(seguro && fora.has(e.n)));
+    if (pool.length) return pool;
+  }
+  return [];
+}
+function escolher(filtro, relaxado, cfg, usados, noBloco = new Set()) {
+  let pool = candidatos(filtro, relaxado, cfg, noBloco);
+  const livres = pool.filter(e => !usados.has(e.n));
+  if (livres.length) pool = livres;
+  const novos = pool.filter(e => !recentes().has(e.n));
+  if (novos.length) pool = novos;
+  const comVideo = pool.filter(e => VIDEOS.has(e.n));   // prefere quem tem vídeo, sem repetir o das últimas aulas
+  if (comVideo.length) pool = comVideo;
+  if (!pool.length) return null;
+  const pesos = pool.map(e => (cfg.carga && e.c ? 3 : 1) * (cfg.intenso && e.i ? 3 : 1));
+  let r = Math.random() * pesos.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < pool.length; k++) { r -= pesos[k]; if (r <= 0) return pool[k]; }
+  return pool[pool.length - 1];
+}
+const filtroAquec = p => e => e.aq && e.p === p;
+const filtroPrincipal = p => e => e.p === p;
+const cardioDaSala = e => ['cardio', 'locomocao'].includes(e.p);
+// Parecidos, usados quando o grupo marcado tira todas as opções do movimento.
+const relaxAquec = p => e => e.p === p;
+const relaxPrincipal = p => p === 'cardio' ? e => e.p === 'locomocao' : p === 'locomocao' ? e => e.p === 'cardio' : null;
+const BLOCOS = {aq: [filtroAquec, relaxAquec, () => ({})], pr: [filtroPrincipal, relaxPrincipal, () => cfgTema()]};
+function preencher(bloco, slots, usados) {
+  const [filtro, relax, cfg] = BLOCOS[bloco], noBloco = new Set();   // nunca repete dentro do mesmo bloco
+  return slots.map(s => { const e = escolher(filtro(s), relax(s), cfg(), usados, noBloco); if (e) { usados.add(e.n); noBloco.add(e.n); } return e ? {n: e.n, s} : null; }).filter(Boolean);
+}
+// Troca segura para quem não pode fazer o exercício: a regressão da lista, senão outro do mesmo padrão, senão do
+// padrão parecido (cardio e locomoção); com repetições contáveis, no desafio; sem material, no tema com peso corporal
+// (se houver). Sempre exercício da apostila. null = não há.
+const PARECIDO = {cardio: 'locomocao', locomocao: 'cardio'};
+function trocaSegura(n, fora, evitar = new Set(), comReps = false, semCarga = false) {
+  const e = POR_NOME[n], ok = x => x && !fora.has(x.n) && !evitar.has(x.n) && !(comReps && x.t);
+  const alt = POR_NOME[ALTERNATIVA[n]]; if (ok(alt) && !(semCarga && alt.c)) return alt.n;
+  for (const p of [e.p, PARECIDO[e.p]]) {
+    const c = EX.filter(x => x.p === p && ok(x)).sort((a, b) => (semCarga && a.c) - (semCarga && b.c) ||
+      (a.c !== e.c) - (b.c !== e.c) || !VIDEOS.has(a.n) - !VIDEOS.has(b.n) || a.n.localeCompare(b.n));
+    if (c[0]) return c[0].n;
+  }
+  return ok(alt) ? alt.n : null;
+}
+// Um exercício do exemplo da apostila na parte principal. no = o nome do exemplo, quando entrou outro no lugar
+// (pq: 'sala' = a sala não tem o material; 'turma' = arriscado para quem está na turma).
+function doExemplo(nome, cfg, usados, noBloco) {
+  let n = nome, pq = '';
+  if (nome in FORA_DA_SALA) {
+    pq = 'sala'; const alvo = FORA_DA_SALA[nome];
+    n = alvo && !noBloco.has(alvo) ? alvo : (alvo ? escolher(filtroPrincipal(POR_NOME[alvo].p), null, cfg, usados, noBloco)
+      : escolher(e => cardioDaSala(e) && e.i, cardioDaSala, cfg, usados, noBloco) || {}).n;
+  }
+  if (n && foraTurma().has(n)) { const t = trocaSegura(n, foraTurma(), noBloco, false, !!cfg.semCarga); if (t) { n = t; pq = pq || 'turma'; } }
+  if (!n || noBloco.has(n)) return null;
+  usados.add(n); noBloco.add(n);
+  return pq ? {n, s: POR_NOME[n].p, no: nome, pq} : {n, s: POR_NOME[n].p};
+}
+// Parte principal: o exemplo do tema, na ordem da apostila; depois, até 8, um exercício de cada padrão que o exemplo
+// não trabalha (na ordem da apostila), e só então outros da apostila. Tema com peso corporal: sem material.
+function montarPrincipal(usados) {
+  const cfg = cfgTema(), fora = foraTurma(), semC = e => !(cfg.semCarga && e.c), ex = exemplo(aula.tema, aula.org);
+  // os da apostila que entram como estão ficam reservados antes: uma troca nunca repete um deles
+  const ficam = ex.filter(n => POR_NOME[n] && !fora.has(n)), noBloco = new Set(ficam);
+  ficam.forEach(n => usados.add(n));
+  // trocas pela turma primeiro (são fixas); a do material que a sala não tem, sorteada, por último, com o que sobrou
+  const feito = {};
+  for (const nome of ex) if (!ficam.includes(nome) && !(nome in FORA_DA_SALA)) feito[nome] = doExemplo(nome, cfg, usados, noBloco);
+  for (const nome of ex) if (nome in FORA_DA_SALA) feito[nome] = doExemplo(nome, cfg, usados, noBloco);
+  const base = ex.map(nome => ficam.includes(nome) ? {n: nome, s: POR_NOME[nome].p} : feito[nome]).filter(Boolean);
+  const tem = new Set(base.map(x => x.s)), extras = [];
+  const add = e => { if (!e || fora.has(e.n)) return false; extras.push({n: e.n, s: e.p}); usados.add(e.n); noBloco.add(e.n); return true; };
+  for (const p of PADROES.filter(p => !tem.has(p)).sort(() => Math.random() - 0.5)) {
+    if (base.length + extras.length >= N_PRINCIPAL) break;
+    add(escolher(e => e.p === p && semC(e), null, cfg, usados, noBloco));
+  }
+  while (base.length + extras.length < N_PRINCIPAL && add(escolher(semC, null, cfg, usados, noBloco)));
+  const ordem = p => { const i = PADROES.indexOf(p); return i < 0 ? PADROES.length : i; };
+  aula.pr = base.concat(extras.sort((a, b) => ordem(a.s) - ordem(b.s)));
+}
+// Desafio: o exemplo da apostila como está; só troca o que a sala não tem ou o que é arriscado para a turma.
+function itensDesafio(d) {
+  // evitar: os exercícios do exemplo e as trocas já feitas, para dois exercícios não virarem o mesmo
+  const fora = foraTurma(), troca = {}, evitar = new Set(d.linhas.flatMap(([, n]) => [n, FORA_DA_SALA[n]]).filter(Boolean));
+  return d.linhas.map(([q, nome]) => {
+    let n = nome, pq = '';
+    if (nome in FORA_DA_SALA) { n = FORA_DA_SALA[nome]; pq = 'sala'; }
+    if (fora.has(n)) {
+      if (!(n in troca)) { troca[n] = trocaSegura(n, fora, evitar, true); if (troca[n]) evitar.add(troca[n]); }
+      if (troca[n]) { n = troca[n]; pq = pq || 'turma'; }
+    }
+    return n !== nome ? {q: String(q), n, no: nome, pq} : {q: String(q), n};
+  });
+}
+// Escolhe o exemplo: não repete os desafios das últimas aulas e, com grupo marcado, o que precisa de menos trocas
+// ("livre": qualquer um, quando a aula sairia igual a uma da memória).
+function montarDesafio(evitar, livre = false) {
+  let ops = DESAFIOS.filter(d => d.id !== evitar && !ultimas().some(h => h.des === d.id));
+  if (!ops.length) ops = DESAFIOS.filter(d => d.id !== evitar);
+  const trocas = d => itensDesafio(d).filter(x => x.pq === 'turma').length, menos = Math.min(...ops.map(trocas));
+  const d = sorteia(livre ? ops : ops.filter(d => trocas(d) === menos));
+  aula.des = d.id; aula.de = itensDesafio(d);
+}
+// Troca um exercício por outro do mesmo movimento que ainda não está na aula (seguro para a turma, se houver).
+function trocarItem(bloco, j, soSeguro) {
+  const [filtro, relax, cfg] = BLOCOS[bloco], x = aula[bloco][j], fora = foraTurma();
+  // primeiro um que não está na aula; se não houver seguro, aceita repetir um de outro bloco (nunca do mesmo)
+  const filtrar = excluir => { const p = candidatos(filtro(x.s), relax(x.s), cfg(), excluir); return soSeguro ? p.filter(e => !fora.has(e.n)) : p; };
+  let pool = filtrar(nomes());
+  if (!pool.length && soSeguro) pool = filtrar(new Set(aula[bloco].map(y => y.n)));
+  if (!pool.length) return false;
+  if (pool.some(e => VIDEOS.has(e.n))) pool = pool.filter(e => VIDEOS.has(e.n));
+  const n = sorteia(pool).n;
+  // troca pela turma num exercício do exemplo: continua dizendo de qual exercício da apostila veio
+  aula[bloco][j] = soSeguro && bloco === 'pr' ? (x.no ? {n, s: x.s, no: x.no, pq: x.pq} : {n, s: x.s, no: x.n, pq: 'turma'}) : {n, s: x.s};
+  return true;
+}
+// Ao marcar ou desmarcar um grupo com a aula aberta: troca só o que ficou arriscado, e volta ao exercício da apostila
+// o que tinha saído pela turma e agora é seguro. O resto da aula continua igual.
+function aplicarLimites() {
+  const fora = foraTurma();
+  aula.pr.forEach((x, j) => {
+    const outros = new Set(aula.pr.filter((_, k) => k !== j).map(y => y.n));
+    if (x.pq === 'turma' && !fora.has(x.no) && !outros.has(x.no)) aula.pr[j] = {n: x.no, s: POR_NOME[x.no].p};
+    else if (fora.has(x.n)) { const t = trocaSegura(x.n, fora, outros, false, !!cfgTema().semCarga); if (t) aula.pr[j] = {n: t, s: POR_NOME[t].p, no: x.no || x.n, pq: x.pq || 'turma'}; else trocarItem('pr', j, true); }
+  });
+  aula.aq.forEach((x, j) => { if (fora.has(x.n)) trocarItem('aq', j, true); });
+  aula.de = itensDesafio(DES[aula.des]);
+}
+const nomes = () => new Set([...aula.aq, ...aula.pr, ...aula.de].map(x => x.n));
+const cfgTema = () => TEMAS[aula.tema];
+function montarAquec(usados) { aula.aq = preencher('aq', AQUEC, usados); }
+function montar() {
+  const t = tema !== 'Automático' ? tema : proximoTema();
+  aula = {tema: t, org: orgDa(t), grupos: [...grupos], alunos, data: new Date().toISOString(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7)};
+  let melhor = null;
+  for (let k = 0; k < 60; k++) {   // sorteia de novo se sair igual a uma aula da memória
+    const usados = new Set();
+    montarPrincipal(usados); montarDesafio(null, k >= 20); aula.de.forEach(x => usados.add(x.n)); montarAquec(usados);
+    const r = repeticao(aula);
+    if (!melhor || r < melhor.r) melhor = {r, aq: aula.aq, pr: aula.pr, de: aula.de, des: aula.des};
+    if (!r) break;
+  }
+  Object.assign(aula, {aq: melhor.aq, pr: melhor.pr, de: melhor.de, des: melhor.des});   // com opções muito restritas, a menos repetida
+  salvar();
+}
+const salvar = () => { store('ad3_aula_v3', aula); lembrar(); };
+// Tema automático: o próximo da apostila depois do último usado, entre os que combinam com a organização já definida.
+function proximoTema() {
+  const ks = Object.keys(TEMAS), ult = hist[0], ini = ult ? ks.indexOf(ult.tema) + 1 : 0;
+  const ordem = ks.map((_, k) => ks[(ini + k) % ks.length]);
+  const org = estilo !== 'Automático' ? estilo : indicado(alunos)?.org;
+  return (org && ordem.find(t => combina(t, org))) || ordem[0];
+}
+// Muda a organização da aula aberta. Se o tema tem outro exemplo na apostila para ela (Corpo inteiro), refaz a parte principal.
+function mudarOrg(org) {
+  const antes = exemplo(aula.tema, aula.org); aula.org = org;
+  if (exemplo(aula.tema, org) !== antes) montarPrincipal(new Set([...aula.aq, ...aula.de].map(x => x.n)));
+}
+// Escolheu algo no topo: a aula se ajusta sozinha. Muda só o necessário; refaz tudo quando muda o tema.
+function ajustar(mudou) {
+  if (!aula || mudou === 'tema') { montar(); return render(); }
+  const org = orgDa(aula.tema, ['Circuito', 'Estações'].includes(aula.org) ? aula.org : null);
+  if (tema === 'Automático' && !combina(aula.tema, org)) { montar(); return render(); }   // tema não combina mais com a organização
+  mudarOrg(org); aula.alunos = alunos; salvar(); render();
+}
+
+/* ==== Tempos e repetições ==== */
+const AULA_MIN = 40;   // aula da AD3: cerca de 40 min no total
+function principalInfo() {
+  const n = aula.pr.length, est = aula.org === 'Estações', base = est ? 40 : 30;   // os exemplos da apostila são todos de 30s
+  const alvo = Math.min(30, Math.max(20, AULA_MIN - aquecMin() - desMin(DES[aula.des])));
+  const ops = [];   // circuito: 30s a 60s e 2 a 4 voltas; estações: 30s ON + 10s OFF. Sempre 20 a 30 min.
+  for (const seg of est ? [40] : [30, 40, 45, 60]) for (const v of [2, 3, 4]) {
+    const min = v * n * seg / 60;
+    if (min >= 20 && min <= 30) ops.push({seg, v, min});
+  }
+  const perto = ops.filter(o => Math.abs(o.min - alvo) <= 3);   // fecha a aula perto dos 40 min
+  const lista = perto.length ? perto : ops;
+  lista.sort((a, b) => Math.abs(a.seg - base) - Math.abs(b.seg - base) || Math.abs(a.min - alvo) - Math.abs(b.min - alvo) || b.v - a.v);
+  const o = lista[0] || {seg: base, v: 2, min: 2 * n * base / 60};
+  const txt = est
+    ? `${n} estações fixas · 30s ON / 10s OFF para trocar de estação · rotação no sentido horário ou anti-horário, seguindo em ordem regressiva ou alternada · ${o.v} voltas`
+    : `${n} exercícios em sequência, nesta ordem · ${o.seg}s cada · ${o.v} voltas · ${aula.org === 'Em dupla' ? 'em dupla' : 'individual'}`;
+  return {min: Math.round(o.min), txt};
+}
+// Como a turma se divide: nas estações (quantos por estação) ou em duplas (e um trio se sobrar um, como a apostila permite).
+function divisao() {
+  const a = aula.alunos || 0, n = aula.pr.length;
+  if (!a) return {txt: '', porEstacao: 0};
+  if (aula.org === 'Estações') {
+    if (a <= n) return {txt: `${a} ${a > 1 ? 'alunos' : 'aluno'}: 1 por estação${a < n ? `, ${n - a} ${n - a > 1 ? 'estações livres' : 'estação livre'} na rodada` : ''}`, porEstacao: 1};
+    const base = Math.floor(a / n), resto = a % n;
+    return {txt: `${a} alunos: ${resto ? `${resto} ${resto > 1 ? 'estações' : 'estação'} com ${base + 1} e ${n - resto} com ${base}` : `${base} por estação`}`, porEstacao: base + (resto ? 1 : 0)};
+  }
+  if (aula.org === 'Em dupla') {
+    if (a < 2) return {txt: '1 aluno: faz individual', porEstacao: 0};
+    const d = Math.floor(a / 2);
+    return {txt: `${a} alunos: ${a % 2 ? (d - 1 ? `${d - 1} ${d - 1 > 1 ? 'duplas' : 'dupla'} e 1 trio` : '1 trio') : `${d} ${d > 1 ? 'duplas' : 'dupla'}`}`, porEstacao: 0};
+  }
+  return {txt: `${a} ${a > 1 ? 'alunos' : 'aluno'}`, porEstacao: 0};
+}
+const desMin = d => { const m = /^(\d+) min$/.exec(d.tempo); return m ? +m[1] : 10; };
+const aquecMin = () => Math.round(aula.aq.length * 30 * 2 / 60);
+const total = () => aquecMin() + principalInfo().min + desMin(DES[aula.des]);
+const dataBR = iso => { const d = new Date(iso); return d.toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'}); };
+
+/* ==== Tela ==== */
+// Topo compacto: um botão por opção, com o valor atual; tocar abre as escolhas logo abaixo (uma de cada vez).
+let aberto = null;
+const RAPIDOS = [6, 8, 10, 12, 15, 20, 25, 30];
+function renderOpcoes() {
+  const chips = (g, lista, on) => lista.map(v =>
+    `<button class="chip${on(v) ? ' on' : ''}" data-g="${g}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  const valor = {
+    alunos: alunos ? `${alunos} ${alunos > 1 ? 'alunos' : 'aluno'}` : 'Quantos?',
+    estilo: estilo === 'Automático' && aula ? `Auto · ${aula.org}` : estilo,
+    tema: tema === 'Automático' && aula ? `Auto · ${aula.tema}` : tema,
+    grupo: grupos.length ? grupos.join(', ') : 'Sem restrição',
+  };
+  const rot = {alunos: 'Turma', estilo: 'Estilo', tema: 'Tema', grupo: 'Na turma tem'};
+  const painel = {
+    alunos: () => `<div class="qtd"><button class="chip" data-g="alunos" data-v="-1" aria-label="Menos um aluno">−</button>
+      <input id="alunos" type="number" inputmode="numeric" min="0" max="99" placeholder="quantos?" value="${alunos || ''}" aria-label="Número de alunos">
+      <button class="chip" data-g="alunos" data-v="1" aria-label="Mais um aluno">+</button><span>alunos</span></div>
+      <div class="chips rapidos">${RAPIDOS.map(n => `<button class="chip${n === alunos ? ' on' : ''}" data-g="alunos-ja" data-v="${n}">${n}</button>`).join('')}</div>
+      <p class="desc" id="desc-alunos">${esc(descAlunos())}</p>`,
+    estilo: () => `<div class="chips">${chips('estilo', Object.keys(ESTILOS), v => v === estilo)}</div><p class="desc">${esc(descEstilo())}</p>`,
+    tema: () => `<div class="chips">${chips('tema', ['Automático', ...Object.keys(TEMAS)], v => v === tema)}</div>
+      <p class="desc">${esc(tema === 'Automático' ? 'Um tema diferente a cada aula, na ordem da apostila, entre os que ela mostra para esse estilo.' : DESC_TEMAS[tema])}</p>`,
+    grupo: () => `<div class="chips">${chips('grupo', Object.keys(GRUPOS), v => grupos.includes(v))}</div>
+      <p class="desc">${grupos.length ? 'A aula deixa de fora os exercícios arriscados para esse aluno. Se um movimento não tiver opção segura, aparece a versão adaptada.' : 'Marque quantos precisar. Nenhum marcado: turma sem restrição.'}</p>
+      <button class="chip pronto" data-fechar>Pronto</button>`,
+  };
+  $('#opcoes').innerHTML = `<div class="sel">${Object.keys(rot).map(k =>
+    `<button class="opt${aberto === k ? ' on' : ''}" data-abrir="${k}" aria-expanded="${aberto === k}"><small>${rot[k]}</small><b>${esc(valor[k])}</b></button>`).join('')}</div>
+    ${aberto ? `<div class="painel">${painel[aberto]()}</div>` : ''}`;
+}
+const descAlunos = () => { const ind = indicado(alunos);
+  return ind ? ind.motivo : 'Coloque quantos alunos vêm: o app já indica o estilo de aula mais prático para a turma.'; };
+const descEstilo = () => estilo !== 'Automático' ? ESTILOS[estilo]
+  : indicado(alunos) ? `Indicado pelo tamanho da turma: ${indicado(alunos).org}.` : ESTILOS['Automático'];
+let tAlunos;
+function mudarAlunos(n, ja) {
+  alunos = Math.max(0, Math.min(99, Math.round(+n || 0))); store('ad3_alunos', alunos);
+  if (estilo !== 'Automático') { estilo = 'Automático'; store('ad3_estilo', estilo); }   // novo tamanho: volta ao estilo indicado
+  const atualizar = () => { ajustar('alunos'); renderOpcoes(); };
+  clearTimeout(tAlunos);
+  if (ja) return atualizar();
+  $('#desc-alunos').textContent = descAlunos();                    // digitando: espera parar para não refazer a cada número
+  tAlunos = setTimeout(() => { const foco = document.activeElement && document.activeElement.id === 'alunos';
+    atualizar(); if (foco) { const i = $('#alunos'); i.focus(); i.setSelectionRange && i.type === 'text' && i.setSelectionRange(9, 9); } }, 600);
+}
+function adaptacoes(n, bloco) {
+  const por = {};
+  for (const g of aula.grupos || []) {   // só aparece quando não houve troca segura na montagem
+    const fora = new Set(GRUPOS[g].fora); if (!fora.has(n)) continue;
+    const sub = trocaSegura(n, fora, new Set(), bloco === 'de') || 'Agachamento'; (por[sub] = por[sub] || []).push(g);
+  }
+  return Object.entries(por).map(([sub, gs]) => ({gs: juntar(gs.map((g, i) => i ? g.toLowerCase() : g)), sub}));
+}
+// Toca do começo quando aparece na tela, repete, e para e volta ao zero quando sai. O Short usa o player do YouTube
+// (reiniciar e avançar são dele); o vídeo curto da pasta não tem controles.
+const video = n => {
+  const s = SHORT[n];
+  if (s && ytOk) return `<div class="yt" data-id="${esc(s[1])}" aria-label="${esc(n)}"></div>`;
+  return (CLIPES.has(n) ? `<video class="vid" data-src="${videoSrc(n)}" muted loop playsinline preload="none"
+  disablepictureinpicture disableremoteplayback aria-label="${esc(n)}"></video>` : '') +
+    (s ? `<a class="ytl" href="https://www.youtube.com/shorts/${esc(s[1])}" target="_blank" rel="noopener">Ver o vídeo no YouTube</a>` : '');
+};
+const yt = (f, func, args = []) => { try { f.contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); } catch (e) {} };
+function mostrar(el, ver) {
+  if (el.classList.contains('yt')) {
+    const f = el.querySelector('iframe');
+    if (ver && !f) {
+      const id = el.dataset.id;
+      el.innerHTML = `<iframe src="https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&playsinline=1&rel=0&enablejsapi=1"
+        title="${esc(el.getAttribute('aria-label'))}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      const nf = el.querySelector('iframe');   // pede ao player que avise quando estiver pronto
+      nf.onload = () => { try { nf.contentWindow.postMessage(JSON.stringify({event: 'listening', id: id, channel: 'widget'}), '*'); } catch (e) {} };
+      setTimeout(() => { if (ytOk && !ytRespondeu) { ytOk = false; render(); } }, 15000);   // não abriu: volta ao vídeo da pasta
+    } else if (ver) { yt(f, 'seekTo', [0, true]); yt(f, 'playVideo'); }
+    else if (f) { yt(f, 'pauseVideo'); yt(f, 'seekTo', [0, true]); }
+    return;
+  }
+  const v = el;
+  if (ver) { if (!v.src) v.src = v.dataset.src; v.muted = true; v.currentTime = 0; const p = v.play(); if (p) p.catch(() => {}); }
+  else { v.pause(); if (v.src) v.currentTime = 0; }
+}
+let olho;
+function ligarVideos() {
+  const vs = [...document.querySelectorAll('video.vid, .yt')];
+  if (!vs.length) return;
+  if (!olho) olho = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(({target, isIntersecting}) =>
+    mostrar(target, isIntersecting)), {threshold: 0.5}) : null;
+  if (olho) olho.disconnect();   // a aula foi redesenhada: observa só os vídeos novos
+  for (const v of vs) { if (olho) olho.observe(v); else mostrar(v, true); }
+}
+// "no lugar de": o exercício do exemplo da apostila que saiu, e por quê.
+const nota = x => x.no ? `no lugar de ${minus(x.no)}${x.pq === 'sala' ? ': a sala não tem o material' : ', pela turma'}` : '';
+const item = (q, x, bloco, j, comVideo = true) => { const n = x.n, f = comVideo ? video(n) : '', t = etiqueta(n), o = nota(x);
+  return `<li${f ? ' class="cf"' : ''}><span class="q">${esc(q)}</span><span class="n">${esc(n)}${t ? ` <small class="m">· ${esc(t)}</small>` : ''}${o ? `<small class="lugar">${esc(o)}</small>` : ''}</span>
+  ${bloco === 'de' ? '' : `<button class="ic" data-trocar="${bloco}" data-j="${j}" title="Trocar exercício" aria-label="Trocar ${esc(n)}">⇄</button>`}
+  ${adaptacoes(n, bloco).map(a => `<div class="adapt">${esc(a.gs)}: ${esc(a.sub)}</div>`).join('')}${f}</li>`; };
+function render() {
+  if (!aula) { $('#aula').innerHTML = '<p class="dica">Escolha estilo, tema e quem tem na turma, e toque em Montar aula.</p>'; return; }
+  const gs = aula.grupos || [];
+  const p = principalInfo(), d = DES[aula.des], dv = divisao();
+  $('#aula').innerHTML = `<div class="card">
+    <div class="topo">${esc(aula.tema)} · cerca de ${total()} min<span>${esc(dataBR(aula.data))} · ${esc(aula.org)}${aula.alunos ? ` · ${aula.alunos} ${aula.alunos > 1 ? 'alunos' : 'aluno'}` : ''} · Aquecimento, parte principal e desafio</span></div>
+    <div class="mat"><b>Material:</b> ${esc(materialAula())}${dv.porEstacao ? ` <span>(em cada estação, para ${dv.porEstacao} ${dv.porEstacao > 1 ? 'alunos' : 'aluno'})</span>` : ''}</div>
+    ${gs.length ? `<div class="cuidados"><b>Turma com ${esc(juntar(gs.map((g, i) => i ? g.toLowerCase() : g)))}</b><ul>
+      ${gs.map(g => `<li><b>${esc(g)}:</b> ${esc(GRUPOS[g].cuidados)}</li>`).join('')}
+      <li>Desafio no ritmo de cada um, sem competir por tempo. Segurança e qualidade do movimento em primeiro lugar.</li></ul></div>` : ''}
+    <div class="bloco"><div class="bh"><span class="bn">1</span><h3>Aquecimento <small>· ${aquecMin()} min</small></h3>
+      <button class="ic" data-refazer="aq" title="Outro aquecimento" aria-label="Outro aquecimento">↻</button></div>
+      <div class="presc">Dinâmico/mobilidade, ativando os 7 padrões · 30s cada · 2 voltas</div>
+      <ol>${aula.aq.map((x, j) => item(j + 1, x, 'aq', j)).join('')}</ol></div>
+    <div class="bloco"><div class="bh"><span class="bn">2</span><h3>Parte principal <small>· ${p.min} min</small></h3>
+      <button class="org" data-org title="Trocar organização">${esc(aula.org)} ⇄</button>
+      <button class="ic" data-refazer="pr" title="Outra parte principal" aria-label="Outra parte principal">↻</button></div>
+      <div class="presc">${esc(p.txt)}${dv.txt ? `<br><b>${esc(dv.txt)}</b>` : ''}</div>
+      <ol>${aula.pr.map((x, j) => item(j + 1, x, 'pr', j)).join('')}</ol></div>
+    <div class="bloco"><div class="bh"><span class="bn">3</span><h3>Desafio <small>· ${esc(d.nome)} · ${esc(d.tempo)}</small></h3>
+      <button class="ic" data-refazer="de" title="Outro desafio" aria-label="Outro desafio">↻</button></div>
+      <div class="presc">${esc(d.txt)}</div>
+      <ol>${(() => { const vistos = new Set();
+        return aula.de.map((x, j) => { const nova = !vistos.has(x.n); vistos.add(x.n); return item(x.q, x, 'de', j, nova); }).join(''); })()}</ol></div>
+    <div class="acoes"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(texto())}" target="_blank" rel="noopener">Enviar no WhatsApp</a><button class="btn" id="copiar">Copiar</button></div>
+    <p class="dica">⇄ troca um exercício · ↻ refaz o bloco · o desafio é um exemplo da apostila: ↻ mostra outro</p>
+  </div>`;
+  ligarVideos();
+}
+function texto() {
+  const p = principalInfo(), d = DES[aula.des], gs = aula.grupos || [], dv = divisao();
+  const linha = (pre, x, bloco) => { const n = x.n, o = nota(x);
+    return [pre + n + (etiqueta(n) ? ` (${etiqueta(n)})` : '') + (o ? `, ${o}` : ''), ...adaptacoes(n, bloco).map(a => `   ↳ ${a.gs}: ${a.sub}`)]; };
+  return [
+    `*AD3 Funcional* · ${dataBR(aula.data)}`, `Tema: ${aula.tema} · ${aula.org} · cerca de ${total()} min${aula.alunos ? ` · ${aula.alunos} ${aula.alunos > 1 ? 'alunos' : 'aluno'}` : ''}`,
+    `Material: ${materialAula()}${dv.porEstacao ? ` (em cada estação, para ${dv.porEstacao} ${dv.porEstacao > 1 ? 'alunos' : 'aluno'})` : ''}`,
+    ...(gs.length ? ['', `*Turma com ${juntar(gs.map((g, i) => i ? g.toLowerCase() : g))}*`, ...gs.map(g => `${g}: ${GRUPOS[g].cuidados}`),
+      'Desafio no ritmo de cada um, sem competir por tempo.'] : []), '',
+    `*1. Aquecimento* (${aquecMin()} min)`, 'Dinâmico/mobilidade, ativando os 7 padrões · 30s cada · 2 voltas',
+    ...aula.aq.flatMap((x, j) => linha(`${j + 1}. `, x, 'aq')), '',
+    `*2. Parte principal: ${aula.org}* (${p.min} min)`, p.txt, ...(dv.txt ? [dv.txt] : []),
+    ...aula.pr.flatMap((x, j) => linha(`${j + 1}. `, x, 'pr')), '',
+    `*3. Desafio: ${d.nome}* (${d.tempo})`, d.txt,
+    ...aula.de.flatMap(x => linha(x.q ? x.q + ' ' : '- ', x, 'de')),
+  ].join('\n');
+}
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2000); }
+function copiar(txt) {
+  const plano = () => {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('Aula copiada'); } catch { toast('Não consegui copiar'); }
+    ta.remove();
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast('Aula copiada'), plano); else plano();
+}
+
+$('#opcoes').addEventListener('click', ev => {
+  const ab = ev.target.closest('[data-abrir]');
+  if (ab) { aberto = aberto === ab.dataset.abrir ? null : ab.dataset.abrir; return renderOpcoes(); }
+  if (ev.target.closest('[data-fechar]')) { aberto = null; return renderOpcoes(); }
+  const c = ev.target.closest('[data-g]'); if (!c) return;
+  const g = c.dataset.g, v = c.dataset.v;
+  if (g === 'alunos') return mudarAlunos(alunos + +v, true);
+  if (g === 'alunos-ja') { aberto = null; return mudarAlunos(+v, true); }
+  if (g === 'estilo') { estilo = v; store('ad3_estilo', estilo); aberto = null; ajustar('estilo'); return renderOpcoes(); }
+  if (g === 'tema') { tema = v; store('ad3_tema', tema); aberto = null; ajustar('tema'); return renderOpcoes(); }
+  if (g === 'grupo') {
+    grupos = grupos.includes(v) ? grupos.filter(x => x !== v) : [...grupos, v]; store('ad3_grupos', grupos);
+    if (!aula) montar(); else { aula.grupos = [...grupos]; aplicarLimites(); salvar(); }   // tira da aula o que ficou arriscado
+    render(); renderOpcoes();
+  }
+});
+$('#opcoes').addEventListener('input', ev => { if (ev.target.id === 'alunos') mudarAlunos(ev.target.value); });
+$('#montar').addEventListener('click', () => { montar(); render(); renderOpcoes(); toast('Outra aula com as mesmas opções'); });
+$('#aula').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b || !aula) return;
+  if (b.id === 'copiar') return copiar(texto());
+  if (b.hasAttribute('data-org')) mudarOrg(ORGS[(ORGS.indexOf(aula.org) + 1) % ORGS.length]);
+  if (b.dataset.refazer) {
+    const bloco = b.dataset.refazer, usados = nomes();
+    if (bloco === 'aq') montarAquec(usados);
+    if (bloco === 'pr') montarPrincipal(usados);
+    if (bloco === 'de') montarDesafio(aula.des);
+  }
+  if (b.dataset.trocar && !trocarItem(b.dataset.trocar, +b.dataset.j, false)) return toast('Sem outra opção para esse movimento');
+  salvar(); render(); if (b.hasAttribute('data-org') || b.dataset.refazer) renderOpcoes();
+});
+if (!aula) montar();   // abre já com uma aula pronta; cada escolha no topo ajusta essa aula
+// Créditos dos vídeos, no fim da página (a licença pede o nome do autor e o link do original).
+function renderCreditos() {
+  const el = $('#creditos'); if (!el || !CREDITOS.length) return;
+  el.innerHTML = `<summary>Vídeos</summary>${SHORTS.length ? `<p>Shorts do YouTube, no player do próprio YouTube.</p>
+    <ul>${SHORTS.map(([ex, id, canal, tit]) => `<li><b>${esc(ex)}:</b> <a href="https://www.youtube.com/shorts/${esc(id)}"
+    target="_blank" rel="noopener">${esc(tit)}</a>, de ${esc(canal)}</li>`).join('')}</ul>` : ''}<p>${SHORTS.length ? 'Onde o player do YouTube não abre: t' : 'T'}rechos curtos, sem som e recortados, de vídeos do YouTube com licença
+    Creative Commons Atribuição (CC BY).</p><ul>${CREDITOS.map(([ex, id, canal, tit]) => `<li><b>${esc(ex)}:</b>
+    <a href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">${esc(tit)}</a>, de ${esc(canal)}</li>`).join('')}</ul>`;
+}
+renderOpcoes(); render(); renderCreditos();
