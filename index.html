@@ -63,8 +63,15 @@ li.cf{flex-wrap:wrap;padding:10px 0}
 .n .como{display:block;font-weight:400;font-size:13px;line-height:1.35;color:#4b5563;margin-top:2px}
 .dose{flex:none;font-size:13px;font-weight:700;background:#f1f5f9;border-radius:999px;padding:3px 9px;white-space:nowrap}
 .modo{margin-top:6px}
-.sala{margin:8px 0 6px}
-.sh{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:6px}.sh b{flex:1}
+.painel-sala:empty{display:none}
+.painel-sala{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;scroll-margin-top:10px}
+.partes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.parte{display:flex;flex-direction:column;align-items:flex-start;min-width:0;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 8px;font:inherit;color:var(--ink);cursor:pointer}
+.parte small{display:block;max-width:100%;font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.parte b{display:block;max-width:100%;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.parte.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.parte.on small{color:var(--acc)}
+.sh{display:flex;align-items:flex-start;gap:8px;margin-top:6px}.sh .leg{flex:1;margin:0}
+.vsala{display:block;border:0;background:none;padding:2px 0;margin:2px 0 4px;font:inherit;font-size:13px;font-weight:600;color:var(--acc);cursor:pointer;text-align:left}
 .mudar{flex:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)}
 .quadro{display:block;width:100%;max-width:460px;height:auto;margin:0 auto}
 .qmold{fill:#c69c6d}.qchao{fill:#2f6e44}.ql{fill:none;stroke:rgba(255,255,255,.28);stroke-width:1.2}
@@ -89,6 +96,7 @@ li.cf{flex-wrap:wrap;padding:10px 0}
 <header><b>AD3</b> Funcional</header>
 <main>
   <div id="opcoes"></div>
+  <div id="sala" class="painel-sala"></div>
   <button class="montar" id="montar">↻ Outra aula</button>
   <div id="aula"></div>
   <details class="creditos" id="creditos"></details>
