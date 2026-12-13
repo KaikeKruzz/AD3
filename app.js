@@ -74,7 +74,7 @@ const COMO = {
   'Corrida estacionária': 'Corra no lugar, passos leves e braços acompanhando.',
   'Corrida lateral em cones': 'Corpo baixo, passos rápidos de lado em volta dos cones, sem cruzar os pés.',
   'Step lateral': 'De lado para o step: suba, passe por cima e desça do outro lado. Volte do mesmo jeito.',
-  'Step frontal': 'De frente para o step, suba um pé e depois o outro; desça na mesma ordem, em ritmo constante.',
+  'Step frontal': 'De frente para o step, suba um pé e depois o outro; desça na mesma ordem. Ritmo rápido, alternando a perna que começa.',
   'Farmer walk': 'Um peso em cada mão, ombros para trás e abdômen firme. Caminhe com passos curtos.',
   'Crawling': 'De quatro, joelhos um palmo acima do chão. Ande movendo mão e pé opostos, costas retas.',
   'Burpee': 'Agache, mãos no chão, pernas para trás em prancha; volte as pernas e suba com um salto.',
@@ -123,6 +123,11 @@ const SHORTS = [
   ["Abdominal cris cross", 'IKPsNKE73Yc', "HelpYourself", "High-Intensity Bicycle Crunches for Core Strength", 11],
   ["Afundo reverso", 'b_2qgdXT_QQ', "Face-Off Fitness", "Body Weight Reverse Lunge", 10],
   ["Escalador", 'unaph55D7w4', "Coach Marielle", "Slow Mountain Climbers", 13],
+  ["Flexão", 'WjPI12edzww', "Scott Land (IronPioneerSC)", "Push-up Video Demo", 10],
+  ["Prancha", 'O83fmDwTYpg', "Amber Demo Video", "Plank Hold", 8],
+  ["Step frontal", 'QsfMv-ciQxg', "Beach Fitness LLC", "Alternating Fast Step Ups", 6],
+  ["Burpee", 'EgNCujQrgmw', "Atmosfera Academia", "Burpee", 9],
+  ["Remada", 'EWS3w2RKuEc', "Lucas Castro - A Base Training", "Dumbbell Bench Over Row - Remada curvada com halteres", 13],
 ];
 const SHORT = Object.fromEntries(SHORTS.map(s => [s[0], s]));
 const VIDEOS = new Set(SHORTS.map(s => s[0]));
