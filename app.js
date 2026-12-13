@@ -586,11 +586,15 @@ function formasDe(bloco) {
   const N = turmaQ();
   if (bloco === 'pr' && aula.org === 'Em linha') return N <= 24 ? ['linha', 'meialua'] : ['linha'];
   if (bloco === 'pr' && aula.org === 'Estações') return ['volta', 'volta-anti', 'ida', 'ida-anti'];
-  if (bloco === 'pr') return ['volta', 'ida'];
+  if (bloco === 'pr') return lotado() ? ['ida'] : ['volta', 'ida'];
   const base = ['roda', 'linha', 'meialua'].filter(f => (f !== 'roda' || N <= 20) && (f !== 'meialua' || N <= 24)), proprio = DO_ESTILO[aula.org];
   return proprio ? [proprio, ...base.filter(f => f !== proprio)] : base;
 }
 // Sugestão pelo contexto; não repete a da aula anterior quando há outra boa (nas estações, alterna o sentido).
+// Mais de um grupo no mesmo posto e mais de 4 pessoas nele: só "ida e volta", onde os grupos ficam encostados na
+// parede, um atrás do outro, sem invadir o posto vizinho nem o meio da sala.
+const lotado = () => { const P = postos(turmaQ(), aula.org, aula.pr.length);
+  return P.some(g => g.length > 1 && g.reduce((t, k) => t + k, 0) > 4); };
 function sugerirForma(bloco) {
   const ops = formasDe(bloco), N = turmaQ(), ant = (hist.find(h => h.id !== idDa(aula)) || {}).sala?.[bloco];
   if (bloco !== 'pr' && DO_ESTILO[aula.org]) return DO_ESTILO[aula.org];   // segue o estilo da aula
@@ -608,9 +612,11 @@ function mudarForma(bloco) {
   const ops = formasDe(bloco), f = ops[(ops.indexOf(formaDe(bloco)) + 1) % ops.length];
   aula.sala = {...(aula.sala || {}), [bloco]: f};
 }
+// Turma grande: as bolinhas diminuem para caber sem encostar.
+const zoom = N => N <= 30 ? 1 : Math.max(0.55, Math.sqrt(30 / N));
 // Fileiras de frente para o professor, em xadrez (cada um no vão da fileira da frente).
 function fileiras(N) {
-  const cols = N <= 6 ? N : N <= 24 ? 6 : 7, rows = Math.ceil(N / cols), pts = [];
+  const cols = N <= 6 ? N : N <= 24 ? 6 : N <= 42 ? 7 : 9, rows = Math.ceil(N / cols), pts = [];
   const dx = Math.min(44, 250 / Math.max(1, cols - 0.5)), dy = rows > 1 ? Math.min(34, 126 / (rows - 1)) : 0;
   for (let r = 0, k = 0; r < rows; r++) {
     const c = Math.min(cols, N - k), off = rows > 1 ? (r % 2 ? dx / 4 : -dx / 4) : 0;
@@ -618,8 +624,17 @@ function fileiras(N) {
   }
   return {pts, rows};
 }
-// Um ponto do caminho em volta de um retângulo (sentido horário a partir do canto de cima à esquerda): posição,
-// normal para dentro e tangente.
+// Um grupo bem junto e separado dos outros: dupla lado a lado, trio em triângulo, maior em grade (s = entre centros).
+function cacho(tam, s) {
+  if (tam === 1) return [[0, 0]];
+  if (tam === 2) return [[-s / 2, 0], [s / 2, 0]];
+  if (tam === 3) return [[-s / 2, s * 0.43], [s / 2, s * 0.43], [0, -s * 0.43]];
+  const c = Math.ceil(Math.sqrt(tam)), r = Math.ceil(tam / c);
+  return Array.from({length: tam}, (_, i) => { const l = Math.floor(i / c), na = Math.min(c, tam - l * c); return [(i % c - (na - 1) / 2) * s, (l - (r - 1) / 2) * s]; });
+}
+const vao = pts => ['0', '1'].map(k => Math.max(...pts.map(p => p[k])) - Math.min(...pts.map(p => p[k])));
+// Um ponto do caminho em volta de um retângulo (sentido horário a partir do canto de cima à esquerda): posição e
+// normal para dentro.
 function noCaminho(r, d) {
   const [x0, y0, x1, y1] = r, w = x1 - x0, h = y1 - y0, L = 2 * (w + h); d = ((d % L) + L) % L;
   if (d < w) return [x0 + d, y0, 0, 1];
@@ -627,60 +642,108 @@ function noCaminho(r, d) {
   if (d < 2 * w + h) return [x1 - (d - w - h), y1, 0, -1];
   return [x0, y1 - (d - 2 * w - h), 1, 0];
 }
+// Postos em volta da sala: repartidos pelos 4 lados, no meio de cada trecho (nunca no canto). d = onde fica no
+// caminho; trecho = o espaço daquele posto ao longo da parede.
+function nosLados(n, w, h) {
+  const L = 2 * (w + h), tb = Math.max(1, Math.min(Math.floor(n / 2), Math.ceil(n * w / L))), lados = Math.max(0, n - 2 * tb);
+  const dir = Math.ceil(lados / 2), esq = lados - dir, out = [];
+  const lado = (k, ini, comp) => { for (let i = 0; i < k; i++) out.push({d: ini + (i + 0.5) * comp / k, trecho: comp / k}); };
+  lado(tb, 0, w); lado(dir, w, h); lado(n - tb - lados, w + h, w); lado(esq, 2 * w + h, h);
+  return out;
+}
 const CORES = ['#e4572e', '#2563eb', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#334155', '#b45309', '#0f766e'];
 function quadro(bloco) {
   const f = formaDe(bloco), N = turmaQ(), id = 'seta-' + bloco, s = [], fx = v => v.toFixed(1);
   const mat = matPessoal(bloco) && !(bloco === 'pr' && aula.org !== 'Em linha');
-  const aluno = (x, y, cor) => s.push(`<circle cx="${fx(x)}" cy="${fx(y)}" r="6.5" fill="${cor || '#fff'}" stroke="${cor ? '#fff' : '#14532d'}" stroke-width="2"/>` +
-    (mat ? `<rect x="${fx(x + 8)}" y="${fx(y - 3)}" width="6" height="6" rx="1" class="qm"/>` : ''));
+  // z: tamanho; R: raio da bolinha; S: entre centros no mesmo grupo (bem juntos); extra: o quadradinho do material
+  let z, R, S, extra; const escala = zz => { z = zz; R = 6.5 * z; S = (mat ? 22 : 14.5) * z; extra = mat ? 8 * z : 0; };
+  escala(zoom(N));
+  const aluno = (x, y, cor) => s.push(`<circle cx="${fx(x)}" cy="${fx(y)}" r="${fx(R)}" fill="${cor || '#fff'}" stroke="${cor ? '#fff' : '#14532d'}" stroke-width="${fx(1 + z)}"/>` +
+    (mat ? `<rect x="${fx(x + R + 1.5)}" y="${fx(y - 3 * z)}" width="${fx(6 * z)}" height="${fx(6 * z)}" rx="1" class="qm"/>` : ''));
+  // um grupo: fundo claro em volta (para ver quem está junto) e as bolinhas por cima
+  const grupo = (pts, cor) => {
+    if (pts.length > 1) { const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), m = R + 2;
+      s.push(`<rect x="${fx(Math.min(...xs) - m)}" y="${fx(Math.min(...ys) - m)}" width="${fx(Math.max(...xs) - Math.min(...xs) + 2 * m + extra)}"
+        height="${fx(Math.max(...ys) - Math.min(...ys) + 2 * m)}" rx="${fx(m + 1)}" class="qg"/>`); }
+    pts.forEach(([x, y]) => aluno(x, y, cor));
+  };
   const prof = (x, y) => s.push(`<circle cx="${x}" cy="${y}" r="9" class="qp"/><text x="${x}" y="${y + 3.5}" class="qt">P</text>`);
   const frente = () => s.push('<text x="160" y="21" class="qf">FRENTE</text>');
   if (f === 'roda') {
-    const R = Math.max(42, Math.min(84, N * 3.6)), rx = Math.min(128, R * 1.4);
-    for (let k = 0; k < N; k++) { const a = -Math.PI / 2 + (k + 0.5) * 2 * Math.PI / N; aluno(160 + rx * Math.cos(a), 116 + R * Math.sin(a)); }
+    const Rr = Math.max(42, Math.min(84, N * 3.6)), rx = Math.min(128, Rr * 1.4);
+    for (let k = 0; k < N; k++) { const a = -Math.PI / 2 + (k + 0.5) * 2 * Math.PI / N; aluno(160 + rx * Math.cos(a), 116 + Rr * Math.sin(a)); }
     prof(160, 116);
   } else if (f === 'linha') {
     frente(); prof(160, 38); fileiras(N).pts.forEach(([x, y]) => aluno(x, y));
   } else if (f === 'meialua') {
     frente(); prof(160, 36);
-    const arco = (k0, m, rx, ry) => { for (let k = 0; k < m; k++) { const a = Math.PI * (0.1 + 0.8 * (m > 1 ? k / (m - 1) : 0.5)); aluno(160 - rx * Math.cos(a), 36 + ry * Math.sin(a)); } };
-    if (N <= 11) arco(0, N, 128, 112); else { const dentro = Math.floor(N * 0.4); arco(0, dentro, 100, 84); arco(dentro, N - dentro, 140, 150); }
-  } else if (f === 'duplas' || f === 'trios') {   // grupos espalhados de frente para o professor, cada um com a sua cor
+    const arco = (m, rx, ry) => { for (let k = 0; k < m; k++) { const a = Math.PI * (0.1 + 0.8 * (m > 1 ? k / (m - 1) : 0.5)); aluno(160 - rx * Math.cos(a), 36 + ry * Math.sin(a)); } };
+    if (N <= 11) arco(N, 128, 112); else { const dentro = Math.floor(N * 0.4); arco(dentro, 100, 84); arco(N - dentro, 140, 150); }
+  } else if (f === 'duplas' || f === 'trios') {   // grupos em grade, de frente para o professor, com espaço entre eles
     frente(); prof(160, 36);
-    const gs = gruposDe(N, f === 'duplas' ? 'Em dupla' : 'Em trio', aula.pr.length), G = gs.length;
-    const cols = Math.min(G, Math.max(2, Math.round(Math.sqrt(G * 2)))), rows = Math.ceil(G / cols), cw = 276 / cols, ch = Math.min(52, 130 / rows);
-    gs.forEach((tam, g) => {
-      const r = Math.floor(g / cols), c = g % cols, naFila = Math.min(cols, G - r * cols);
-      const cx = 160 + (c - (naFila - 1) / 2) * cw + (rows > 1 ? (r % 2 ? cw / 6 : -cw / 6) : 0), cy = 72 + ch * (r + 0.5), cor = CORES[g % CORES.length];
-      const e = mat ? 11 : 8, pts = tam === 3 ? [[-e, 6], [e, 6], [0, -8]] : tam === 2 ? [[-e, 0], [e, 0]] : Array.from({length: tam}, (_, i) => [(i - (tam - 1) / 2) * 2 * e, 0]);
-      pts.forEach(([dx, dy]) => aluno(cx + dx, cy + dy, cor));
-    });
+    const gs = gruposDe(N, f === 'duplas' ? 'Em dupla' : 'Em trio', aula.pr.length), G = gs.length, ps = gs.map(t => cacho(t, S));
+    const cw = Math.max(...ps.map(p => vao(p)[0])) + 2 * R + extra, ch = Math.max(...ps.map(p => vao(p)[1])) + 2 * R, gap = 14 * z;
+    let cols = Math.max(1, Math.min(G, Math.floor((284 + gap) / (cw + gap)))); const rows = Math.ceil(G / cols); cols = Math.ceil(G / rows);
+    const vx = Math.min(cw + 26 * z, 284 / cols), vy = Math.min(ch + 20 * z, 136 / rows);
+    ps.forEach((p, g) => { const l = Math.floor(g / cols), c = g % cols, na = Math.min(cols, G - l * cols);
+      const cx = 160 + (c - (na - 1) / 2) * vx - extra / 2, cy = 66 + vy * (l + 0.5);
+      grupo(p.map(([a, b]) => [cx + a, cy + b]), CORES[g % CORES.length]); });
   } else {   // postos: em volta da sala ou ida e volta; "grupos" = cada grupo no lugar da sua estação, sem postos
     const so = f === 'grupos', n = aula.pr.length, anti = f.endsWith('-anti'), ida = f.startsWith('ida');
-    const r = ida ? [52, 66, 268, 160] : [40, 38, 280, 186], w = r[2] - r[0], h = r[3] - r[1], L = 2 * (w + h);
-    const c1 = Math.ceil(n / 2), ds = ida ? Array.from({length: n}, (_, k) => k < c1 ? (k + 0.5) * w / c1 : w + h + (k - c1 + 0.5) * w / (n - c1))
-      : Array.from({length: n}, (_, k) => (k + 0.5) * L / n);
-    if (!so) s.push(`<rect x="${r[0]}" y="${r[1]}" width="${w}" height="${h}" rx="10" class="qc"/>`);
-    if (!so) ds.forEach((d, k) => {   // setas entre um posto e o próximo, no sentido da troca
-      const dn = k + 1 < n ? ds[k + 1] : ds[0] + L, m = (d + dn) / 2, [x1, y1] = noCaminho(r, m - (anti ? -7 : 7)), [x2, y2] = noCaminho(r, m + (anti ? -7 : 7));
-      s.push(`<line x1="${fx(x1)}" y1="${fx(y1)}" x2="${fx(x2)}" y2="${fx(y2)}" class="qs" marker-end="url(#${id})"/>`);
-    });
-    const P = postos(N, aula.org, n), individual = aula.org === 'Circuito';
-    const sp = mat ? 21 : 15, porFila = Math.max(2, Math.min(4, Math.floor((ida ? w / c1 : L / n) / (sp + 1))));   // lado a lado sem encostar no vizinho
-    let g = 0;
-    ds.forEach((d, k) => {
-      const [x, y, nx, ny] = noCaminho(r, d), sinal = ida ? -1 : 1, tx = -ny, ty = nx, pessoas = [];
-      P[k].forEach(tam => { const cor = individual ? '' : CORES[(aula.org === 'Estações' ? k : g) % CORES.length]; g++; for (let i = 0; i < tam; i++) pessoas.push(cor); });
-      pessoas.forEach((cor, i) => { const fila = Math.floor(i / porFila), na = Math.min(porFila, pessoas.length - fila * porFila), pos = i % porFila - (na - 1) / 2;
-        aluno(x + sinal * nx * (19 + fila * 15) + tx * pos * sp, y + sinal * ny * (19 + fila * 15) + ty * pos * sp, cor); });
+    const r = ida ? [30, 80, 290, 140] : [44, 40, 276, 184], w = r[2] - r[0], h = r[3] - r[1], c1 = Math.ceil(n / 2);
+    const pos = ida ? Array.from({length: n}, (_, k) => k < c1 ? {d: (k + 0.5) * w / c1, trecho: w / c1} : {d: w + h + (k - c1 + 0.5) * w / (n - c1), trecho: w / (n - c1)})
+      : nosLados(n, w, h);
+    if (!so) {
+      s.push(`<rect x="${r[0]}" y="${r[1]}" width="${w}" height="${h}" rx="10" class="qc"/>`);
+      pos.forEach(({d}) => {   // seta logo depois de cada posto, no sentido da troca (nunca no canto)
+        const [x1, y1] = noCaminho(r, d + (anti ? -13 : 13)), [x2, y2] = noCaminho(r, d + (anti ? -24 : 24));
+        s.push(`<line x1="${fx(x1)}" y1="${fx(y1)}" x2="${fx(x2)}" y2="${fx(y2)}" class="qs" marker-end="url(#${id})"/>`);
+      });
+    }
+    const P = postos(N, aula.org, n), individual = aula.org === 'Circuito' || aula.org === 'Em linha', est = aula.org === 'Estações';
+    const limite = ida ? 68 : 56;   // até onde os grupos podem ir: a parede (ida e volta) ou perto do professor (em volta)
+    // monta os grupos de cada posto; se não couber, diminui as bolinhas e tenta de novo
+    const planejar = () => { const itens = []; let alcance = 0, g = 0; const gap = 5 * z;
+      pos.forEach(({d, trecho}, k) => {
+        const [x, y, nx, ny] = noCaminho(r, d), sn = ida ? -1 : 1, tx = -ny, ty = nx, deitado = nx === 0;   // deitado: posto em cima ou embaixo
+        const cl = P[k].map(tam => { const p = cacho(tam, S), [a, b] = vao(p), cor = individual ? '' : CORES[(est ? k : g) % CORES.length]; g++;
+          return {p, cor, w: a + 2 * R + 4 + (deitado ? extra : 0), h: b + 2 * R + 4 + (deitado ? 0 : extra)}; });
+        const linhas = [[]]; let ocup = 0;   // grupos lado a lado ao longo da parede; sem espaço, mais uma fileira
+        cl.forEach(c => { const lin = linhas[linhas.length - 1];
+          if (lin.length && ocup + gap + c.w > trecho - 4) { linhas.push([c]); ocup = c.w; } else { ocup += (lin.length ? gap : 0) + c.w; lin.push(c); } });
+        let v = so ? 0 : 12;
+        linhas.forEach(lin => { if (!lin.length) return;
+          const tot = lin.reduce((t, c) => t + c.w, 0) + gap * (lin.length - 1), dep = Math.max(...lin.map(c => c.h)); let u = -tot / 2;
+          lin.forEach(c => { const cu = u + c.w / 2, cv = v + dep / 2;
+            itens.push([c.p.map(([a, b]) => [x + tx * (cu + a) + sn * nx * (cv + b), y + ty * (cu + a) + sn * ny * (cv + b)]), c.cor]); u += c.w + gap; });
+          alcance = Math.max(alcance, v + dep); v += dep + 9 * z; });
+      });
+      return {itens, alcance};
+    };
+    let plano = planejar();
+    for (let t = 0; t < 10 && plano.alcance > limite && z > 0.4; t++) { escala(z * 0.9); plano = planejar(); }
+    plano.itens.forEach(([pts, cor]) => grupo(pts, cor));
+    pos.forEach(({d}, k) => { const [x, y] = noCaminho(r, d);
       if (!so) s.push(`<rect x="${fx(x - 9)}" y="${fx(y - 9)}" width="18" height="18" rx="4" class="qe"/><text x="${fx(x)}" y="${fx(y + 3.5)}" class="qn">${k + 1}</text>`);
     });
-    prof(160, ida ? 113 : 112);
+    prof(160, ida ? 110 : 112);
   }
   return `<svg class="quadro" viewBox="0 0 320 220" role="img" aria-label="${esc(FORMAS[f])}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="7" refY="5"
     markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0L10,5L0,10z" fill="#fff"/></marker></defs>
     <rect width="320" height="220" rx="12" class="qmold"/><rect x="8" y="8" width="304" height="204" rx="6" class="qchao"/>
     <rect x="15" y="15" width="290" height="190" rx="3" class="ql"/>${s.join('')}</svg>`;
+}
+// O que a apostila diz para esta parte da aula (o resto do texto do quadro é sugestão do app).
+function apostilaSala(bloco) {
+  const t = [];
+  if (bloco === 'aq') t.push('Aquecimento de 5 a 10 min, dinâmico e de mobilidade: prepara o corpo e ativa os padrões de movimento.');
+  if (bloco === 'pr') t.push(aula.org === 'Estações'
+    ? 'Estações fixas, ideal para grupos grandes: 30s ON / 10s OFF, rotação no sentido horário ou anti-horário, em ordem regressiva ou alternada.'
+    : 'Circuito: sequência numa ordem pré-definida, 8 a 10 exercícios, 30s a 60s ou 10 a 15 repetições, 2 a 4 voltas, com ou sem pausa. Dinâmico e fácil de organizar em grupo; individual, em dupla ou trio.');
+  if (bloco === 'pr' && aula.org !== 'Estações' && aula.alunos >= 16) t.push(`Para grupos grandes, ela indica estações (a turma tem ${aula.alunos}).`);
+  if (bloco === 'de') t.push(`Desafio ou finalização de 5 a 10 min: ${DES[aula.des].nome}, exemplo dela, com os exercícios e as repetições dela.`);
+  if ((aula.grupos || []).length) t.push('Adaptar, progredir ou regredir conforme o aluno, com a segurança em primeiro lugar.');
+  return t.join(' ');
 }
 // O texto do quadro: como posicionar, pelo contexto da parte da aula.
 function legendaSala(bloco) {
@@ -813,7 +876,8 @@ function renderSala() {
   if (!aula) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="partes">${Object.entries(PARTES).map(([b, nome], i) =>
     `<button class="parte${b === parte ? ' on' : ''}" data-parte="${b}" aria-pressed="${b === parte}"><small>${i + 1}. ${nome}</small><b>${esc(nomeForma(b))}</b></button>`).join('')}</div>
-    ${quadro(parte)}<div class="sh"><p class="leg">${esc(legendaSala(parte))}</p><button class="mudar" data-sala="${parte}" title="Outra forma de organizar a turma">Mudar ⇄</button></div>`;
+    ${quadro(parte)}<div class="sh"><div class="legs"><p class="leg"><b>Apostila:</b> ${esc(apostilaSala(parte))}</p>
+    <p class="leg"><b>Na sala, sugestão do app:</b> ${esc(legendaSala(parte))}</p></div><button class="mudar" data-sala="${parte}" title="Outra forma de organizar a turma">Mudar ⇄</button></div>`;
 }
 const sala = bloco => `<button class="vsala" data-ver="${bloco}">Na sala: ${esc(nomeForma(bloco))} · ver no quadro ↑</button>`;
 // Material: para quantos cada posto precisa servir (ou um para cada aluno, em linha).
