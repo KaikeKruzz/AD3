@@ -39,35 +39,6 @@ const PADROES = ['agachar', 'dobradica', 'avanco', 'empurrar', 'puxar', 'rotacao
 const minus = n => n[0].toLowerCase() + n.slice(1);   // só a primeira letra: siglas (TRX) ficam
 const juntar = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + minus(a[a.length - 1]) : a[0];
 const POR_NOME = Object.fromEntries(EX.map(e => [e.n, e]));
-// Vídeo curtíssimo de cada exercício (horizontal, mudo, 2 repetições, sem texto): videos/<nome-do-exercicio>.mp4.
-// Só entra vídeo de pessoa fazendo o movimento com o material da sala, sem letra, logo ou marcação.
-// Vêm de vídeos do YouTube com licença Creative Commons (Atribuição): ad3-funcional/preparar-previa.py tira da prévia
-// da busca (ou preparar-video.sh, de um vídeo baixado). Cada um entra aqui com o crédito: exercício, id do vídeo,
-// canal, título. A lista de vídeos sai daqui.
-const CREDITOS = [
-  ['Agachamento', 'bNblnMSbZOQ', 'STRENGTH by Virginia Finol', 'Air Squat'],
-  ['Agachamento com salto', 'SDnwygJxdts', 'STRENGTH by Virginia Finol', 'Jumping Air Squat'],
-  ['Wall ball', 'e0a0ryI4AUw', 'STRENGTH by Virginia Finol', 'Wall Ball'],
-  ['Swing kettlebell', 'xQjxm84wabU', 'STRENGTH by Virginia Finol', 'Russian KB Swing'],
-  ['Afundo alternado', 'eV6iHlQO01A', 'STRENGTH by Virginia Finol', 'Lunges'],
-  ['Afundo com halter', 'zkCdR9hUfnA', 'STRENGTH by Virginia Finol', 'DB Suitcase Lunges'],
-  ['Flexão', 'WH9Gl_4oBPU', 'STRENGTH by Virginia Finol', 'Push Up'],
-  ['Apoio com elevação das mãos', 'N4sAjGrpTCQ', 'STRENGTH by Virginia Finol', 'Push Up Hand Release'],
-  ['Desenvolvimento', 'OIaE2WcV2rM', 'STRENGTH by Virginia Finol', 'DB Strict Press'],
-  ['Levantamento terra', 'LZxXKLmDZrE', 'STRENGTH by Virginia Finol', 'DB Deadlift'],
-  ['Remada', '9ACSyBlz66M', 'STRENGTH by Virginia Finol', 'DB Bent Over Row'],
-  ['Burpee', '7Vni8mMbJJI', 'STRENGTH by Virginia Finol', 'Burpees'],
-  ['Prancha', '4_cA-M8Caq4', 'Sable Keith', 'Full Plank Exercise'],
-  ['Elevação pélvica', 'HsCUeZWoUrw', 'Sleek Technique - Ballet Fitness', 'How to do a glute bridge correctly'],
-  ['Corrida estacionária', '6HxpqVa3MhY', 'Coach Bobby Bluford', 'Jog In Place'],
-  ['Polichinelo', 'ILY4735va0M', 'Aerobics Run', 'Polichinelo 30 Segundos'],
-  ['Step up', 'BqqJ9aNOBV4', 'BNYUM', '45 Minute: Full Body Aerobic Stepper Workout'],
-  ['Woodchopper', 'mlS5lhdI9Eo', 'TGRIP', 'Woodchopper w/ TGRIP Resistance Bands'],
-  ['Russian twist', 'F7DXSVVcNxQ', 'Mark Ant', 'Improve Oblique Strength - Seated Russian Twist Exercise'],
-  ['Abdominal remador', 'NpawMFftNEU', 'Coach Bobby Bluford', 'Weighted Knee Tucks'],
-  ['Crawling', '76vnSUhEmrs', 'ALLOUT Performance Training', 'Bear Crawl'],
-  ['Abdominal cris cross', 'zl_DjjcLYAE', "Farhan's Thought", 'How To Do Bicycle Crunch'],
-  ['Puxada com elástico', 'PZZl2xiz_dM', 'Get Fit Done', 'Overhead Band Lat Pull-Downs']];
 // Shorts do YouTube já escolhidos: vertical, até 15 s, só a pessoa fazendo o movimento com o material da sala, sem
 // texto de dica, nome ou marcação de músculo. Tocam no player do próprio YouTube (que tem reiniciar e avançar).
 // Escolhido uma vez, fica salvo aqui: não pesquisar de novo. [exercício, id, canal, título, segundos]
@@ -99,16 +70,22 @@ const SHORTS = [
   ["Crawling", 'iuR17xUXLeA', "Spine Science Front Desk", "Bear Crawl Exercise", 7],
   ["Burpee + step up", 'rfW0zMwjBws', "Inline Fitness", "Step Burpees rs05", 10],
   ["Escalada no step", 't42ijDv6BrQ', "Inline Fitness", "Step Mountain Climbers rs06", 6],
+  ["Wall ball", '3R6xSzG6C5g', "Coach Cass | IFBB Wellness Pro", "Wall-ball Shots", 13],
+  ["Levantamento terra", 'qxMbEfDzmy4', "Ryan Clayton", "Dual Dumbbell Deadlift", 14],
+  ["Desenvolvimento", '3TPT3sntk7U', "Chittaranjan Prusty", "Master Your Standing Overhead Dumbbell Press", 11],
+  ["Russian twist", 'kXOS7GZ7W5I', "Alison Roessler Campbell Fitness", "Bodyweight Russian Twist Demo", 6],
+  ["Woodchopper", '64RP6a4zK7Q', "Karlie Booker", "Resistance Band Standing Low to High Woodchop", 10],
+  ["Abdominal cris cross", 'IKPsNKE73Yc', "HelpYourself", "High-Intensity Bicycle Crunches for Core Strength", 11],
+  ["Afundo reverso", 'b_2qgdXT_QQ', "Face-Off Fitness", "Body Weight Reverse Lunge", 10],
+  ["Escalador", 'unaph55D7w4', "Coach Marielle", "Slow Mountain Climbers", 13],
 ];
 const SHORT = Object.fromEntries(SHORTS.map(s => [s[0], s]));
-const CLIPES = new Set(CREDITOS.map(c => c[0]));
-const VIDEOS = new Set([...CLIPES, ...SHORTS.map(s => s[0])]);
+const VIDEOS = new Set(SHORTS.map(s => s[0]));
 // O player do YouTube só abre numa página de site (http/https): no arquivo do celular (file://) dá "Error 153", e o
-// visualizador do Claude bloqueia player de outro site. Aí fica o vídeo curto da pasta videos/ e o link do Short.
+// visualizador do Claude bloqueia player de outro site. Aí fica o link do Short. O site é https://kaikekruzz.github.io/AD3/.
 let ytOk = /^https?:$/.test(location.protocol), ytRespondeu = false;
 document.addEventListener('securitypolicyviolation', e => { if (ytOk && /youtube/.test(e.blockedURI)) { ytOk = false; render(); } });
 addEventListener('message', e => { if (/youtube/.test(e.origin)) ytRespondeu = true; });
-const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // Material ao lado do nome, quando o nome não diz (colchonete fica só na lista da aula).
 const sem = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function etiqueta(n) {
@@ -121,7 +98,6 @@ const materialAula = () => {
   const lista = ORDEM_MAT.filter(m => tem.has(m));
   return lista.length ? lista.join(', ') : 'só o peso do corpo';
 };
-const videoSrc = n => (window.VIDEOS_INLINE && window.VIDEOS_INLINE[slug(n)]) || 'videos/' + slug(n) + '.mp4';
 
 // Temas = exemplos da apostila, com os exercícios na ordem dela. org: onde a apostila mostra o tema.
 // Corpo inteiro tem um exemplo de circuito e outro de estações; os outros temas, um só.
@@ -545,25 +521,26 @@ function mudarAlunos(n, ja) {
     atualizar(); if (foco) { const i = $('#alunos'); i.focus(); i.setSelectionRange && i.type === 'text' && i.setSelectionRange(9, 9); } }, 600);
 }
 function adaptacoes(n, bloco) {
-  const por = {};
+  const por = {}, noBloco = new Set((aula[bloco] || []).map(x => x.n));
   for (const g of aula.grupos || []) {   // só aparece quando não houve troca segura na montagem
     const fora = new Set(GRUPOS[g].fora); if (!fora.has(n)) continue;
-    const sub = trocaSegura(n, fora, new Set(), bloco === 'de') || 'Agachamento'; (por[sub] = por[sub] || []).push(g);
+    // nunca sugere um exercício que já está nesta parte da aula
+    const sub = trocaSegura(n, fora, noBloco, bloco === 'de') || (EX.find(x => !fora.has(x.n) && !noBloco.has(x.n) &&
+      !(bloco === 'de' && x.t)) || {n: 'Agachamento'}).n;
+    (por[sub] = por[sub] || []).push(g);
   }
   return Object.entries(por).map(([sub, gs]) => ({gs: juntar(gs.map((g, i) => i ? g.toLowerCase() : g)), sub}));
 }
-// Toca do começo quando aparece na tela, repete, e para e volta ao zero quando sai. O Short usa o player do YouTube
-// (reiniciar e avançar são dele); o vídeo curto da pasta não tem controles.
+// Só vídeo em pé (Short), no player do próprio YouTube (reiniciar e avançar são dele): toca do começo quando
+// aparece na tela, repete, e para e volta ao zero quando sai. Onde o player não abre, fica o link do Short.
 const video = n => {
-  const s = SHORT[n];
-  if (s && ytOk) return `<div class="yt" data-id="${esc(s[1])}" aria-label="${esc(n)}"></div>`;
-  return (CLIPES.has(n) ? `<video class="vid" data-src="${videoSrc(n)}" muted loop playsinline preload="none"
-  disablepictureinpicture disableremoteplayback aria-label="${esc(n)}"></video>` : '') +
-    (s ? `<a class="ytl" href="https://www.youtube.com/shorts/${esc(s[1])}" target="_blank" rel="noopener">Ver o vídeo no YouTube</a>` : '');
+  const s = SHORT[n]; if (!s) return '';
+  return ytOk ? `<div class="yt" data-id="${esc(s[1])}" aria-label="${esc(n)}"></div>`
+    : `<a class="ytl" href="https://www.youtube.com/shorts/${esc(s[1])}" target="_blank" rel="noopener">Ver o vídeo no YouTube</a>`;
 };
 const yt = (f, func, args = []) => { try { f.contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); } catch (e) {} };
 function mostrar(el, ver) {
-  if (el.classList.contains('yt')) {
+  {
     const f = el.querySelector('iframe');
     if (ver && !f) {
       const id = el.dataset.id;
@@ -571,18 +548,14 @@ function mostrar(el, ver) {
         title="${esc(el.getAttribute('aria-label'))}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
       const nf = el.querySelector('iframe');   // pede ao player que avise quando estiver pronto
       nf.onload = () => { try { nf.contentWindow.postMessage(JSON.stringify({event: 'listening', id: id, channel: 'widget'}), '*'); } catch (e) {} };
-      setTimeout(() => { if (ytOk && !ytRespondeu) { ytOk = false; render(); } }, 15000);   // não abriu: volta ao vídeo da pasta
+      setTimeout(() => { if (ytOk && !ytRespondeu) { ytOk = false; render(); } }, 15000);   // não abriu: fica o link
     } else if (ver) { yt(f, 'seekTo', [0, true]); yt(f, 'playVideo'); }
     else if (f) { yt(f, 'pauseVideo'); yt(f, 'seekTo', [0, true]); }
-    return;
   }
-  const v = el;
-  if (ver) { if (!v.src) v.src = v.dataset.src; v.muted = true; v.currentTime = 0; const p = v.play(); if (p) p.catch(() => {}); }
-  else { v.pause(); if (v.src) v.currentTime = 0; }
 }
 let olho;
 function ligarVideos() {
-  const vs = [...document.querySelectorAll('video.vid, .yt')];
+  const vs = [...document.querySelectorAll('.yt')];
   if (!vs.length) return;
   if (!olho) olho = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(({target, isIntersecting}) =>
     mostrar(target, isIntersecting)), {threshold: 0.5}) : null;
@@ -687,11 +660,9 @@ $('#aula').addEventListener('click', ev => {
 if (!aula) montar();   // abre já com uma aula pronta; cada escolha no topo ajusta essa aula
 // Créditos dos vídeos, no fim da página (a licença pede o nome do autor e o link do original).
 function renderCreditos() {
-  const el = $('#creditos'); if (!el || !CREDITOS.length) return;
-  el.innerHTML = `<summary>Vídeos</summary>${SHORTS.length ? `<p>Shorts do YouTube, no player do próprio YouTube.</p>
+  const el = $('#creditos'); if (!el || !SHORTS.length) return;
+  el.innerHTML = `<summary>Vídeos</summary><p>Shorts do YouTube, no player do próprio YouTube.</p>
     <ul>${SHORTS.map(([ex, id, canal, tit]) => `<li><b>${esc(ex)}:</b> <a href="https://www.youtube.com/shorts/${esc(id)}"
-    target="_blank" rel="noopener">${esc(tit)}</a>, de ${esc(canal)}</li>`).join('')}</ul>` : ''}<p>${SHORTS.length ? 'Onde o player do YouTube não abre: t' : 'T'}rechos curtos, sem som e recortados, de vídeos do YouTube com licença
-    Creative Commons Atribuição (CC BY).</p><ul>${CREDITOS.map(([ex, id, canal, tit]) => `<li><b>${esc(ex)}:</b>
-    <a href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">${esc(tit)}</a>, de ${esc(canal)}</li>`).join('')}</ul>`;
+    target="_blank" rel="noopener">${esc(tit)}</a>, de ${esc(canal)}</li>`).join('')}</ul>`;
 }
 renderOpcoes(); render(); renderCreditos();
