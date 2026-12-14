@@ -102,6 +102,14 @@ li.aberto .det{display:block}
 .creditos summary{cursor:pointer;text-align:center}
 .creditos ul{margin:6px 0 0;padding-left:16px}.creditos li{display:list-item;border:0;padding:2px 0}
 .creditos a{color:inherit}
+.vista{justify-content:flex-end}
+.qd{display:block}
+[data-dica]{-webkit-touch-callout:none}
+button[data-dica],.opt,.chip,.parte{-webkit-user-select:none;user-select:none}
+.balao{position:fixed;z-index:50;max-width:min(300px,calc(100vw - 16px));background:var(--ink);color:#fff;font-size:13px;line-height:1.4;padding:8px 11px;border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.22);pointer-events:none}
+.balao::after{content:"";position:absolute;left:var(--sx,50%);top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--ink)}
+.balao.baixo::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--ink)}
+.balao[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -109,11 +117,12 @@ li.aberto .det{display:block}
 <main>
   <div id="opcoes"></div>
   <div id="sala" class="painel-sala"></div>
-  <button class="montar" id="montar">↻ Outra aula</button>
+  <button class="montar" id="montar" data-dica="Monta outra aula com as mesmas escolhas.">↻ Outra aula</button>
   <div id="aula"></div>
   <details class="creditos" id="creditos"></details>
 </main>
 <div class="toast" id="toast"></div>
+<div class="balao" id="balao" role="tooltip" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>
