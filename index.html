@@ -103,6 +103,7 @@ li.aberto .det{display:block}
 .creditos ul{margin:6px 0 0;padding-left:16px}.creditos li{display:list-item;border:0;padding:2px 0}
 .creditos a{color:inherit}
 .vista{justify-content:flex-end}
+.cab{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:12px}.cab .topo{flex:1 1 240px}.cab .vista{margin-left:auto}
 .qd{display:block}
 [data-dica]{-webkit-touch-callout:none}
 button[data-dica],.opt,.chip,.parte{-webkit-user-select:none;user-select:none}
@@ -110,16 +111,39 @@ button[data-dica],.opt,.chip,.parte{-webkit-user-select:none;user-select:none}
 .balao::after{content:"";position:absolute;left:var(--sx,50%);top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--ink)}
 .balao.baixo::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--ink)}
 .balao[hidden]{display:none}
+.vq::after{content:"↑"}
+.painel-sala.pisca{animation:pisca .9s ease-out}
+@keyframes pisca{0%,40%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 0 transparent}}
+/* Tela larga: opções e quadro fixos à esquerda, a aula ao lado; bem larga, a aula em colunas. */
+@media (min-width:900px){
+  main{max-width:none;display:grid;grid-template-columns:minmax(360px,420px) minmax(0,1fr);gap:18px;align-items:start;padding:16px 20px}
+  .lado{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin}
+  .conteudo .card{margin-top:0}
+  .vq::after{content:"←"}
+}
+@media (min-width:1300px){
+  main{grid-template-columns:minmax(400px,460px) minmax(0,1fr)}
+  .blocos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"aq pr" "de pr" "al pr";grid-template-rows:auto auto 1fr;column-gap:28px;align-items:start}
+  .b-aq{grid-area:aq}.b-pr{grid-area:pr}.b-de{grid-area:de}.b-al{grid-area:al}
+  .acoes{max-width:520px;margin-left:auto}
+}
+@media (min-width:1800px){
+  .blocos{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"aq pr de" "aq pr al";grid-template-rows:auto 1fr}
+}
 </style>
 </head>
 <body>
 <header><b>AD3</b> Funcional</header>
 <main>
-  <div id="opcoes"></div>
-  <div id="sala" class="painel-sala"></div>
-  <button class="montar" id="montar" data-dica="Monta outra aula com as mesmas escolhas.">↻ Outra aula</button>
-  <div id="aula"></div>
-  <details class="creditos" id="creditos"></details>
+  <div class="lado">
+    <div id="opcoes"></div>
+    <div id="sala" class="painel-sala"></div>
+    <button class="montar" id="montar" data-dica="Monta outra aula com as mesmas escolhas.">↻ Outra aula</button>
+  </div>
+  <div class="conteudo">
+    <div id="aula"></div>
+    <details class="creditos" id="creditos"></details>
+  </div>
 </main>
 <div class="toast" id="toast"></div>
 <div class="balao" id="balao" role="tooltip" hidden></div>

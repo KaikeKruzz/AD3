@@ -1382,7 +1382,7 @@ function renderSala() {
     <div class="qd" data-dica="${esc(dicaQuadro(parte))}">${quadro(parte)}</div><div class="sh"><div class="legs"><p class="leg"><b>Na sala:</b> ${esc(legendaSala(parte))}</p></div>${formasDe(parte).length > 1 ? `<button class="mudar" data-sala="${parte}" data-dica="Outra forma de organizar a turma na sala.">Mudar ⇄</button>`
       : '<span class="mudar so" data-dica="Com essa turma e esse estilo, só essa forma cabe na sala.">Única que cabe</span>'}</div>`;
 }
-const sala = bloco => `<button class="vsala" data-ver="${bloco}" data-dica="Mostra no quadro, lá em cima, como a turma fica na sala.">Na sala: ${esc(nomeForma(bloco))} · ver no quadro ↑</button>`;
+const sala = bloco => `<button class="vsala" data-ver="${bloco}" data-dica="Mostra no quadro como a turma fica na sala.">Na sala: ${esc(nomeForma(bloco))} · ver no quadro <span class="vq" aria-hidden="true"></span></button>`;
 // Material: para quantos cada posto precisa servir (ou um para cada aluno, em linha).
 function matTxt() {
   if (materialAula() === 'só o peso do corpo') return '';
@@ -1399,29 +1399,29 @@ function render() {
   const pl = {aq: planoMat('aq'), pr: planoMat('pr'), de: planoMat('de')}, ml = (b, j) => matLinha(pl[b][j], juntos(b), aula[b][j].n);
   renderSala();
   $('#aula').innerHTML = `<div class="card">
-    <div class="topo">${esc(aula.tema)} · cerca de ${total()} min<span>${esc(dataBR(aula.data))} · ${esc(aula.org)}${aula.alunos ? ` · ${aula.alunos} ${aula.alunos > 1 ? 'alunos' : 'aluno'}` : ''} · Aquecimento, parte principal, desafio e alongamento</span></div>
-    <div class="vista"><button class="todos" data-todos="1" aria-expanded="false" data-dica="Abre ou fecha como fazer e o vídeo de todos os exercícios.">Expandir todos ▾</button></div>
+    <div class="cab"><div class="topo">${esc(aula.tema)} · cerca de ${total()} min<span>${esc(dataBR(aula.data))} · ${esc(aula.org)}${aula.alunos ? ` · ${aula.alunos} ${aula.alunos > 1 ? 'alunos' : 'aluno'}` : ''} · Aquecimento, parte principal, desafio e alongamento</span></div>
+    <div class="vista"><button class="todos" data-todos="1" aria-expanded="false" data-dica="Abre ou fecha como fazer e o vídeo de todos os exercícios.">Expandir todos ▾</button></div></div>
     <div class="mat" data-dica="O que separar antes da aula, pela turma e pelo material da sala."><b>Material:</b> ${esc(materialTxt())}</div>
     ${gs.length ? `<div class="cuidados"><b>Turma com ${esc(juntar(gs.map((g, i) => i ? g.toLowerCase() : g)))}</b><ul>
       ${gs.map(g => `<li><b>${esc(g)}:</b> ${esc(cuidadosDe(g, aula.org))}</li>`).join('')}
       <li>Desafio no ritmo de cada um, sem competir por tempo. Segurança e qualidade do movimento em primeiro lugar.</li></ul></div>` : ''}
-    <div class="bloco"><div class="bh"><span class="bn">1</span><h3>Aquecimento <small>· ${aquecMin()} min</small></h3>
+    <div class="blocos"><div class="bloco b-aq"><div class="bh"><span class="bn">1</span><h3>Aquecimento <small>· ${aquecMin()} min</small></h3>
       <button class="ic" data-refazer="aq" data-dica="Monta outro aquecimento." aria-label="Outro aquecimento">↻</button></div>
       <div class="presc">${esc(aquecTxt())} · todos juntos</div>
       ${sala('aq')}<ol>${aula.aq.map((x, j) => item(j + 1, x, 'aq', j, true, dose(x, 'aq', p), ml('aq', j))).join('')}</ol></div>
-    <div class="bloco"><div class="bh"><span class="bn">2</span><h3>Parte principal <small>· ${p.min} min</small></h3>
+    <div class="bloco b-pr"><div class="bh"><span class="bn">2</span><h3>Parte principal <small>· ${p.min} min</small></h3>
       <button class="org" data-org data-dica="Troca o estilo da aula: circuito, em linha, dupla, trio ou estações.">${esc(aula.org)} ⇄</button>
       <button class="ic" data-refazer="pr" data-dica="Monta outra parte principal." aria-label="Outra parte principal">↻</button></div>
       <div class="presc">${esc(p.txt)}${dv.txt ? `<br><b>${esc(dv.txt)}</b>` : ''}${aula.org !== 'Estações'
         ? `<br><button class="org modo" data-modo data-dica="Alterna entre por tempo e por repetição.">${p.rep ? 'Por repetição' : 'Por tempo'} ⇄</button>` : ''}</div>
       ${sala('pr')}<ol>${aula.pr.map((x, j) => item(j + 1, x, 'pr', j, true, dose(x, 'pr', p), [naEstacao(j), ml('pr', j)])).join('')}</ol></div>
-    <div class="bloco"><div class="bh"><span class="bn">3</span><h3>Desafio <small>· ${esc(d.nome)} · ${esc(d.tempo)}</small></h3>
+    <div class="bloco b-de"><div class="bh"><span class="bn">3</span><h3>Desafio <small>· ${esc(d.nome)} · ${esc(d.tempo)}</small></h3>
       <button class="ic" data-refazer="de" data-dica="${desafio === 'Automático' ? 'Outro desafio.' : `Outro ${esc(desafio)}.`}" aria-label="Outro desafio">↻</button></div>
       <div class="presc">${esc(d.txt)}</div>
       ${sala('de')}<ol>${(() => { const vistos = new Set();
         return aula.de.map((x, j) => { const nova = !vistos.has(x.n); vistos.add(x.n); return item(x.q, x, 'de', j, nova, '', ml('de', j)); }).join(''); })()}</ol></div>
-    <div class="bloco"><div class="bh"><span class="bn">4</span><h3>Alongamento <small>· ${ALONG} min</small></h3></div>
-      <div class="presc">${esc(ALONG_TXT)}</div></div>
+    <div class="bloco b-al"><div class="bh"><span class="bn">4</span><h3>Alongamento <small>· ${ALONG} min</small></h3></div>
+      <div class="presc">${esc(ALONG_TXT)}</div></div></div>
     <div class="acoes"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(texto())}" target="_blank" rel="noopener" data-dica="Manda a aula em texto pelo WhatsApp.">Enviar no WhatsApp</a><button class="btn" id="copiar" data-dica="Copia a aula em texto.">Copiar</button></div>
   </div>`;
   ligarVideos(); botaoTodos();
@@ -1513,7 +1513,11 @@ $('#aula').addEventListener('click', ev => {
     ajustar('estilo'); return renderOpcoes();
   }
   if (b.hasAttribute('data-modo')) aula.modo = porRep() ? 'tempo' : 'rep';
-  if (b.dataset.ver) { parte = b.dataset.ver; renderSala(); return $('#sala').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+  if (b.dataset.ver) {   // tela larga: o quadro já está à vista, na coluna da esquerda; ele pisca para mostrar onde
+    parte = b.dataset.ver; renderSala(); const q = $('#sala');
+    if (!LARGA.matches) return q.scrollIntoView({behavior: 'smooth', block: 'start'});
+    q.classList.remove('pisca'); void q.offsetWidth; q.classList.add('pisca'); return;
+  }
   if (b.dataset.refazer) {
     const bloco = b.dataset.refazer, usados = nomes();
     if (bloco === 'aq') montarAquec(usados);
@@ -1546,6 +1550,8 @@ function renderCreditos() {
     <ul>${SHORTS.map(([ex, id, canal, tit]) => `<li><b>${esc(ex)}:</b> <a href="https://www.youtube.com/shorts/${esc(id)}"
     target="_blank" rel="noopener">${esc(tit)}</a>, de ${esc(canal)}</li>`).join('')}</ul>`;
 }
+// Tela larga (computador): opções e quadro numa coluna fixa à esquerda, a aula ao lado (index.html, @media).
+const LARGA = matchMedia('(min-width: 900px)');
 /* ==== Balão de dica ==== */
 // Mouse: passar por cima abre o balão. Toque: segurar o dedo (meio segundo) abre, sem acionar o botão.
 const balao = $('#balao');
@@ -1581,7 +1587,7 @@ document.addEventListener('click', ev => { if (segurou) { segurou = false; ev.pr
 document.addEventListener('contextmenu', ev => { if (ev.target.closest && ev.target.closest('[data-dica]')) ev.preventDefault(); });
 document.addEventListener('focusin', ev => { const el = ev.target.closest && ev.target.closest('[data-dica]'); if (el && el.matches(':focus-visible')) mostrarDica(el); });
 document.addEventListener('focusout', esconderDica);
-addEventListener('scroll', esconderDica, {passive: true});
+document.addEventListener('scroll', esconderDica, {capture: true, passive: true});   // a página ou a coluna da esquerda
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') esconderDica(); });
 
 renderOpcoes(); render(); renderCreditos();
