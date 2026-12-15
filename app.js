@@ -172,6 +172,9 @@ const usa = n => { const m = POR_NOME[n]?.m || ''; return !m || m.includes('peso
 const soma = (n, livre) => usa(n).reduce((t, m) => t + Math.max(0, livre[m] || 0), 0);
 // O que a falta impede: sem colchonete o exercício é feito no chão, então só os outros materiais obrigam a trocar.
 const precisa = n => usa(n).filter(m => m !== 'colchonete');
+// Peso de verdade (halteres, kettlebell, bola) fica fora do aquecimento, que é leve. Elástico, step, cones e colchonete servem.
+const PESO = new Set(['halteres', 'kettlebell', 'bola']);
+const semPeso = n => !usa(n).some(m => PESO.has(m));
 const cabeEm = (n, livre, k) => !precisa(n).length || soma(n, livre) >= k;
 const soTem = n => juntar(usa(n).map(m => unid(m, qtd[m])));
 
@@ -403,6 +406,7 @@ function orgDa(t, atual) {
 }
 let aula = load('ad3_aula_v3', null);
 try { localStorage.removeItem('ad3_aula_v2'); } catch {}   // formato antigo da aula aberta (a memória continua)
+if (aula && aula.desObj && aula.desObj.id && Array.isArray(aula.desObj.linhas)) DES[aula.desObj.id] = aula.desObj;   // desafio novo da aula aberta
 if (aula && (!TEMAS[aula.tema] || !DES[aula.des] ||
   ![...(aula.aq || []), ...(aula.pr || []), ...(aula.de || [])].every(x => POR_NOME[x.n]))) aula = null;   // tinha exercício que saiu do app
 // Memória interna (não aparece na tela): as aulas montadas nos últimos 15 dias, e no mínimo as 15 últimas.
@@ -412,7 +416,7 @@ const MEMORIA_AULAS = 15, MEMORIA_DIAS = 15;
 let hist = load('ad3_hist_v2', []).map(h => TEMA_ANTIGO[h.tema] ? {...h, tema: TEMA_ANTIGO[h.tema]} : h);
 const ultimas = () => hist.slice(0, 3);
 const recentes = () => new Set(ultimas().flatMap(h => h.nomes || []));
-const assinatura = a => [a.tema, a.org, ...['aq', 'pr', 'de'].map(k => k + ':' + a[k].map(x => x.n).join(',')), 'des:' + a.des].join('|');
+const assinatura = a => [a.tema, a.org, ...['aq', 'pr', 'de'].map(k => k + ':' + a[k].map(x => x.n).join(',')), 'des:' + (a.desObj ? a.desObj.nome : a.des)].join('|');
 const assinaturaPr = a => a.pr.map(x => x.n).join(',');
 const idDa = a => a.id || a.data;
 // 0 = aula nova; quanto maior, pior: repetir a aula inteira pesa mais que repetir só a parte principal, e repetir
@@ -423,7 +427,7 @@ function repeticao(a) {
   i = outras.findIndex(h => h.pr === p); return i >= 0 ? 1000 - i : 0;
 }
 function lembrar() {   // grava a aula aberta na memória (atualiza se for a mesma aula, depois de trocas)
-  const agora = Date.now(), e = {id: idDa(aula), quando: aula.data, tema: aula.tema, org: aula.org, des: aula.des, sig: assinatura(aula), pr: assinaturaPr(aula),
+  const agora = Date.now(), e = {id: idDa(aula), quando: aula.data, tema: aula.tema, org: aula.org, des: aula.des, livre: !!aula.livre, sig: assinatura(aula), pr: assinaturaPr(aula),
     modo: aula.modo, sala: Object.fromEntries(['aq', 'pr', 'de'].map(b => [b, formaDe(b)])),
     nomes: aula.pr.map(x => x.n).concat(aula.de.map(x => x.n))};
   hist = [e, ...hist.filter(h => h.id !== e.id)]
@@ -448,7 +452,7 @@ function candidatos(filtro, relaxado, cfg, excluir, cabe = null) {
   }
   return [];
 }
-function escolher(filtro, relaxado, cfg, usados, noBloco = new Set(), cabe = null) {
+function escolher(filtro, relaxado, cfg, usados, noBloco = new Set(), cabe = null, peso = null) {
   let pool = candidatos(filtro, relaxado, cfg, noBloco, cabe);
   const livres = pool.filter(e => !usados.has(e.n));
   if (livres.length) pool = livres;
@@ -457,17 +461,18 @@ function escolher(filtro, relaxado, cfg, usados, noBloco = new Set(), cabe = nul
   const comVideo = pool.filter(e => VIDEOS.has(e.n));   // prefere quem tem vídeo, sem repetir o das últimas aulas
   if (comVideo.length) pool = comVideo;
   if (!pool.length) return null;
-  const pesos = pool.map(e => (cfg.carga && e.c ? 3 : 1) * (cfg.intenso && e.i ? 3 : 1));
+  const pesos = pool.map(e => (cfg.carga && e.c ? 3 : 1) * (cfg.intenso && e.i ? 3 : 1) * (peso ? peso(e) : 1));
   let r = Math.random() * pesos.reduce((a, b) => a + b, 0);
   for (let k = 0; k < pool.length; k++) { r -= pesos[k]; if (r <= 0) return pool[k]; }
   return pool[pool.length - 1];
 }
-const filtroAquec = p => e => e.aq && e.p === p;
+const filtroAquec = p => e => e.aq && e.p === p && semPeso(e.n);
 const filtroPrincipal = p => e => e.p === p;
 const cardioDaSala = e => ['cardio', 'locomocao'].includes(e.p);
 // Parecidos, usados quando o grupo marcado (ou o limite de 2 vezes na aula) tira todas as opções do movimento. No
 // aquecimento, só o que ainda é leve: do mesmo movimento até o nível 3, senão um leve de outro movimento (sem prancha).
-const relaxAquec = p => [e => e.p === p && nivel(e.n) <= 3 && e.n !== 'Prancha', e => e.aq];
+const leveAq = e => e.n !== 'Prancha' && semPeso(e.n);
+const relaxAquec = p => [e => e.p === p && nivel(e.n) <= 2 && leveAq(e), e => e.p === p && nivel(e.n) <= 3 && leveAq(e), e => e.aq && leveAq(e)];
 const relaxPrincipal = p => p === 'cardio' ? e => e.p === 'locomocao' : p === 'locomocao' ? e => e.p === 'cardio' : null;
 const BLOCOS = {aq: [filtroAquec, relaxAquec, () => ({})], pr: [filtroPrincipal, relaxPrincipal, () => cfgTema()]};
 // Nenhum exercício mais de 2 vezes na aula: o que já está nas outras duas partes fica de fora desta.
@@ -546,7 +551,7 @@ function planoMat(bloco, itens = aula[bloco]) {
 // nenhum desses, um de outro movimento (o mais perto do nível).
 function altPara(n, k, livre, evitar, fora, bloco, qualquer = false) {
   const e = POR_NOME[n], ok = x => x && x.n !== n && !evitar.has(x.n) && !fora.has(x.n) && !(bloco === 'de' && x.t) &&
-    !(bloco === 'aq' && x.n === 'Prancha') && cabeEm(x.n, livre, k);
+    !(bloco === 'aq' && (x.n === 'Prancha' || !semPeso(x.n))) && cabeEm(x.n, livre, k);
   let c = ok(POR_NOME[ALTERNATIVA[n]]) ? POR_NOME[ALTERNATIVA[n]] : null;
   for (const p of [e.p, PARECIDO[e.p], qualquer && '*']) { if (c || !p) continue;
     c = EX.filter(x => (p === '*' || x.p === p) && ok(x)).sort((a, b) => (a.c !== e.c) - (b.c !== e.c) || Math.abs(nivel(a.n) - nivel(n)) - Math.abs(nivel(b.n) - nivel(n)) ||
@@ -560,15 +565,15 @@ function altPara(n, k, livre, evitar, fora, bloco, qualquer = false) {
 const serveEm = (bloco, j, n) => { const l = aula[bloco].slice(); l[j] = {n, s: aula[bloco][j].s}; const o = planoMat(bloco, l)[j]; return o.P ? o.serve / o.P : 1; };
 // Para quando o material não dá nem para metade de quem está no exercício: outro do mesmo movimento que dê (primeiro
 // para todos, depois para a metade), seguro para a turma, sem repetir na parte nem passar de 2 vezes na aula. Sem
-// nenhum, outro leve de outro movimento (aquecimento) ou qualquer um que dê (parte principal).
+// nenhum, outro leve de outro movimento (aquecimento) ou qualquer um que dê para todos, ou para a metade (parte principal).
 function trocaMat(bloco, j) {
   const l = aula[bloco], x = l[j], e = POR_NOME[x.n], fora = foraTurma(), cheio = cheios(bloco);
   const outros = new Set(l.filter((_, k) => k !== j).map(y => y.n)), semC = bloco === 'pr' && !!cfgTema().semCarga;
   const ok = c => c.n !== x.n && !outros.has(c.n) && !fora.has(c.n) && !cheio.has(c.n) && !(semC && c.c) && !(bloco === 'aq' && c.n === 'Prancha');
   const perto = (a, b) => Math.abs(nivel(a.n) - nivel(x.n)) - Math.abs(nivel(b.n) - nivel(x.n)) || !VIDEOS.has(a.n) - !VIDEOS.has(b.n) || a.n.localeCompare(b.n);
-  const leve = c => c.p === x.s && nivel(c.n) <= 3;
-  const camadas = bloco === 'aq' ? [[c => c.p === x.s && c.aq, 1], [leve, 1], [leve, 0.5], [c => c.aq, 1]]
-    : [[c => c.p === e.p, 1], [c => c.p === PARECIDO[e.p], 1], [c => c.p === e.p, 0.5], [() => true, 1]];
+  const leve = c => c.p === x.s && nivel(c.n) <= 3 && semPeso(c.n);
+  const camadas = bloco === 'aq' ? [[c => c.p === x.s && c.aq && semPeso(c.n), 1], [leve, 1], [leve, 0.5], [c => c.aq && semPeso(c.n), 1]]
+    : [[c => c.p === e.p, 1], [c => c.p === PARECIDO[e.p], 1], [c => c.p === e.p, 0.5], [() => true, 1], [() => true, 0.5]];
   for (const [f, min] of camadas) { const c = EX.filter(c => ok(c) && f(c)).sort(perto).find(c => serveEm(bloco, j, c.n) >= min); if (c) return c.n; }
   return null;
 }
@@ -588,6 +593,7 @@ function repararMat(bloco) {
     if (!o) break;
     const x = aula[bloco][o.j], t = trocaMat(bloco, o.j);
     if (!t && bloco === 'aq') { aula.aq.splice(o.j, 1); continue; }   // aquecimento: esse movimento fica para a parte principal
+    if (!t && !x.ap && aula.pr.length > N_PRINCIPAL) { aula.pr.splice(o.j, 1); continue; }   // um posto a menos (8 a 10)
     if (!t) { fica.add(x.n); continue; }
     aula[bloco][o.j] = x.ap ? {n: t, s: x.s, ap: 1, no: x.no || x.n, pq: 'qtd', falta: x.n, antes: x} : {n: t, s: x.s};
     aula[bloco] = progressivo(aula[bloco]);
@@ -595,7 +601,17 @@ function repararMat(bloco) {
 }
 
 // Parte principal: o exemplo do tema, depois o que falta para a regra (8 a 10). Tema com peso corporal: sem material.
-function montarPrincipal(usados) {
+// Duas formas de montar, ambas pela metodologia: a partir do exemplo do tema (exemplo + o que falta) ou livre (um de cada
+// padrão, mais cardio, com o foco do tema). O exemplo é uma base, não um limite: alterna entre as aulas do mesmo tema, e
+// fica de lado quando a turma ou o material trocariam boa parte dele.
+function livreDa(t, org) {
+  const ex = exemplo(t, org), fora = foraTurma();
+  if (ex.filter(n => fora.has(n)).length >= 3 || custoMat(t, org).troca >= 2) return true;
+  const ult = hist.find(h => h.tema === t); return !!ult && !ult.livre;
+}
+function montarPrincipal(usados, livre = aula.livre) {
+  aula.livre = !!livre;
+  if (livre) { aula.pr = []; completar(usados); garantirPicos(); repararMat('pr'); return; }
   const cfg = cfgTema(), fora = foraTurma(), ex = exemplo(aula.tema, aula.org);
   // os da apostila que entram como estão ficam reservados antes: uma troca nunca repete um deles
   const ficam = ex.filter(n => POR_NOME[n] && !fora.has(n)), noBloco = new Set(ficam);
@@ -605,7 +621,7 @@ function montarPrincipal(usados) {
   for (const nome of ex) if (!ficam.includes(nome) && !(nome in FORA_DA_SALA)) feito[nome] = doExemplo(nome, cfg, usados, noBloco);
   for (const nome of ex) if (nome in FORA_DA_SALA) feito[nome] = doExemplo(nome, cfg, usados, noBloco);
   aula.pr = ex.map(nome => ficam.includes(nome) ? {n: nome, s: POR_NOME[nome].p} : feito[nome]).filter(Boolean).map(x => ({...x, ap: 1}));
-  completar(usados); repararMat('pr');
+  completar(usados); garantirPicos(); repararMat('pr');
 }
 // Completa até o número da regra: um de cada padrão que o exemplo não trabalha (na ordem da apostila), depois outros;
 // prefere o que o material da sala comporta nos postos. A lista fica do mais leve ao mais puxado.
@@ -618,14 +634,39 @@ function completar(usados = nomes()) {
   aula.pr.forEach(x => gastar(x.n));
   const add = e => { if (!e || fora.has(e.n)) return false; extras.push({n: e.n, s: e.p}); usados.add(e.n); noBloco.add(e.n); gastar(e.n); return true; };
   const tem = new Set(aula.pr.map(x => x.s));
-  for (const p of PADROES.filter(p => !tem.has(p)).sort(() => Math.random() - 0.5)) {
+  // um de cada padrão que falta, depois um cardio; o nível 1 (ativação) fica para o aquecimento quando há outro
+  const pn = e => [0, 0.25, 1, 1.3, 1.4, 1.2][nivel(e.n)] * (cfg.intenso && nivel(e.n) >= 4 ? 1.5 : 1);
+  for (const p of [...PADROES.filter(p => !tem.has(p)).sort(() => Math.random() - 0.5), ...(tem.has('cardio') ? [] : ['cardio'])]) {
     if (aula.pr.length + extras.length >= N) break;
-    add(escolher(e => e.p === p && semC(e), null, cfg, usados, noBloco, cabe));
+    add(escolher(e => e.p === p && semC(e) && cabe(e), null, cfg, usados, noBloco, cabe, pn));   // sem material para o padrão: outro fecha a regra
   }
-  while (aula.pr.length + extras.length < N && add(escolher(semC, null, cfg, usados, noBloco, cabe)));
+  while (aula.pr.length + extras.length < N && add(escolher(e => semC(e) && cabe(e), null, cfg, usados, noBloco, cabe, pn)));
   // tema com peso corporal e turma com muita restrição: aceita material para fechar a regra (segurança antes do tema)
   while (aula.pr.length + extras.length < N && add(escolher(cabe, null, cfg, usados, noBloco)));   // só o que o material dá
+  // material para metade do posto: os outros fazem outro do mesmo movimento ou revezam
+  const meia = e => !a || !precisa(e.n).length || usa(e.n).some(m => (qtd[m] - (gasto[m] || 0)) * 2 >= pp);
+  while (aula.pr.length + extras.length < N && add(escolher(e => semC(e) && meia(e), null, cfg, usados, noBloco, cabe, pn)));
+  while (aula.pr.length + extras.length < Math.min(N, N_PRINCIPAL) && add(escolher(semC, null, cfg, usados, noBloco, cabe, pn)));   // o mínimo de 8
   aula.pr = progressivo(aula.pr.concat(extras.sort((x, y) => ordemPadrao(x.s) - ordemPadrao(y.s))));
+}
+// A parte principal sobe até um pico: pelo menos 2 exercícios puxados (nível 4 ou 5; 3 nos temas intensos e com 10
+// postos). Faltando, troca o mais leve que o app pôs (nunca um do exemplo) por um puxado do mesmo movimento, seguro e
+// com material; a turma com restrição fica com o que for seguro.
+function garantirPicos() {
+  const cfg = cfgTema(), fora = foraTurma(), a = aula.alunos || 0, cheio = cheios('pr');
+  const alvo = 2 + (cfg.intenso ? 1 : 0) + (aula.pr.length > N_PRINCIPAL ? 1 : 0);
+  for (let k = 0; k < 4 && aula.pr.filter(x => nivel(x.n) >= 4).length < alvo; k++) {
+    const usados = new Set(aula.pr.map(x => x.n));
+    const ops = aula.pr.map((x, j) => [x, j]).filter(([x]) => !x.ap && !x.no && nivel(x.n) < 4).sort(([x], [y]) => nivel(x.n) - nivel(y.n));
+    let feito = false;
+    for (const [x, j] of ops) {
+      const c = EX.filter(e => nivel(e.n) >= 4 && (e.p === x.s || e.p === PARECIDO[x.s]) && !usados.has(e.n) && !fora.has(e.n) && !cheio.has(e.n) &&
+        !(cfg.semCarga && e.c) && (!a || serveEm('pr', j, e.n) >= 1)).sort((p, q) => !VIDEOS.has(p.n) - !VIDEOS.has(q.n) || Math.random() - 0.5)[0];
+      if (c) { aula.pr[j] = {n: c.n, s: x.s}; feito = true; break; }
+    }
+    if (!feito) break;
+  }
+  aula.pr = progressivo(aula.pr);
 }
 // A turma ou o estilo mudou o número de postos (8 ou 10): tira um que o app pôs (nunca da apostila) ou completa.
 function ajustarN() {
@@ -662,16 +703,64 @@ function itensDesafio(d) {
 // Quanto um desafio aperta: exercícios trocados (pela turma ou pelo material) e quantos alunos ficariam sem material.
 const custoDes = d => { const it = itensDesafio(d), a = aula.alunos || 0;
   return it.filter(x => x.pq === 'turma' || x.pq === 'qtd').length * 1000 + (a ? [...new Set(it.map(x => x.n))].reduce((t, n) => t + (precisa(n).length ? Math.max(0, a - soma(n, qtd)) : 0), 0) : 0); };
-// Escolhe o exemplo: não repete os desafios das últimas aulas e, com grupo marcado ou material curto, o que precisa de
-// menos trocas ("livre": qualquer um, quando a aula sairia igual a uma da memória).
+// Desafios novos nos formatos da metodologia, com outros exercícios da sala: os exemplos da apostila são a base, não o
+// limite. Repetições de base de cada exercício num desafio (orientação nossa, na faixa dos exemplos da apostila).
+const REP_DES = {'Agachamento': 20, 'Agachamento taça': 15, 'Agachamento com salto': 15, 'Thruster': 12, 'Wall ball': 15,
+  'Swing kettlebell': 15, 'Levantamento terra': 12, 'Good morning': 15, 'Elevação pélvica': 15, 'Sumô deadlift high pull': 12,
+  'Afundo alternado': 20, 'Afundo com halter': 12, 'Afundo lateral': 16, 'Afundo reverso': 16, 'Step up': 16,
+  'Flexão': 10, 'Apoio com elevação das mãos': 10, 'Desenvolvimento': 12, 'Remada': 12, 'Puxada com elástico': 15,
+  'Agachamento com remada alta': 12, 'Russian twist': 20, 'Woodchopper': 12, 'Pallof press': 12, 'Abdominal borboleta': 15,
+  'Abdominal remador': 15, 'Abdominal abraçar joelho alternado': 12, 'Abdominal cris cross': 15, 'Polichinelo': 25,
+  'Step lateral': 20, 'Step frontal': 20, 'Burpee': 8, 'Burpee + step up': 8, 'Escalador': 20, 'Escalada no step': 20};
+// Formatos iguais aos dos exemplos: quantos exercícios (k), repetições pela base (q) e a base mínima para caber no tempo.
+const FORMATOS = [
+  {id: 'amrap', nome: 'AMRAP 8 min', tempo: '8 min', txt: () => DES.amrap8.txt, k: 3, q: r => r},
+  {id: 'amrap', nome: 'AMRAP 10 min', tempo: '10 min', txt: () => DES.amrap10.txt, k: 3, q: r => r},
+  {id: 'emom', nome: 'EMOM 9 min', tempo: '9 min', txt: () => EMOM, k: 3, q: r => r},
+  {id: 'rft', nome: 'RFT 3 rodadas', tempo: '5 a 10 min', txt: () => DES.rft3.txt, k: 3, q: r => r},
+  {id: 'rft', nome: 'RFT 21-15-9', tempo: '5 a 10 min', k: 2, q: (r, j) => j && r >= 25 ? '75-60-45' : '21-15-9',
+    txt: l => l[1][0] === '75-60-45' ? DES.rft21.txt : '3 rodadas dos 2 exercícios: 21 de cada, depois 15, depois 9. O mais rápido possível.'},
+  {id: 'rft', nome: 'RFT 15-12-9-6-3', tempo: '5 a 10 min', txt: () => DES.rft15.txt, k: 2, min: 10, q: () => '15-12-9-6-3'},
+  {id: 'rft', nome: 'RFT pirâmide', tempo: '5 a 10 min', txt: () => DES.rftpir.txt, k: 2, min: 12, q: r => r >= 20 ? '10-20-30-40-30-20-10' : '5-10-15-20-15-10-5'},
+  {id: 'chipper', nome: 'CHIPPER', tempo: '5 a 10 min', txt: () => CHIPPER, k: 5, q: r => r >= 15 ? 50 : r >= 10 ? 30 : 20},
+  {id: 'death', nome: 'DEATH BY', tempo: 'até 10 min', txt: () => DES.death.txt, k: 3, min: 12, max: 4, q: () => ''},
+];
+// Monta um desafio no formato: exercícios seguros para a turma, com material para todos (fazem juntos), de movimentos
+// diferentes e com pelo menos um puxado (o pico da aula). Prefere o que não está na parte principal nem nas últimas aulas.
+function gerarDesafio(f) {
+  const fora = foraTurma(), a = aula.alunos || 0, cheio = cheios('de'), naPr = new Set(aula.pr.map(x => x.n)), rec = recentes(), sc = cfgTema().semCarga;
+  const pool = Object.keys(REP_DES).filter(n => POR_NOME[n] && !fora.has(n) && !cheio.has(n) && !(sc && POR_NOME[n].c) &&
+    (!a || cabeEm(n, qtd, a)) && REP_DES[n] >= (f.min || 0) && nivel(n) <= (f.max || 5));
+  const nota = new Map(pool.map(n => [n, nivel(n) + (VIDEOS.has(n) ? 1 : 0) - (naPr.has(n) ? 2 : 0) - (rec.has(n) ? 1 : 0) + Math.random() * 2.5]));
+  pool.sort((x, y) => nota.get(y) - nota.get(x));
+  const pico = pool.find(n => POR_NOME[n].i), esc = pico ? [pico] : [];
+  for (const n of pool) if (esc.length < f.k && !esc.includes(n) && !esc.some(m => POR_NOME[m].p === POR_NOME[n].p)) esc.push(n);
+  if (esc.length < f.k) return null;
+  esc.sort((x, y) => ordemPadrao(POR_NOME[x].p) - ordemPadrao(POR_NOME[y].p));
+  const linhas = esc.map((n, j) => [f.q(REP_DES[n], j), n]);
+  return {id: `${f.id}-g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, nome: f.nome, tempo: f.tempo, txt: f.txt(linhas), linhas, gerado: 1};
+}
+const gerarDesafios = t => FORMATOS.filter(f => t === 'Automático' || TIPOS_DES[t] === f.id).map(gerarDesafio).filter(Boolean);
+function usarDes(d) {
+  aula.des = d.id; aula.de = itensDesafio(d);
+  for (const k in DES) if (DES[k].gerado) delete DES[k];   // só o da aula aberta fica registrado
+  if (d.gerado) { DES[d.id] = d; aula.desObj = d; } else delete aula.desObj;
+}
+// Escolhe o desafio entre os exemplos da apostila e os novos nos mesmos formatos: não repete os desafios das últimas
+// aulas e, com grupo marcado ou material curto, o que precisa de menos trocas ("livre": qualquer um, quando a aula
+// sairia igual a uma da memória).
 function montarDesafio(evitar, livre = false) {
   const doTipo = DESAFIOS.filter(d => desafio === 'Automático' || tipoDes(d) === desafio);   // tipo escolhido no topo
   let ops = doTipo.filter(d => d.id !== evitar && !ultimas().some(h => h.des === d.id));
   if (!ops.length) ops = doTipo.filter(d => d.id !== evitar);
   if (!ops.length) ops = doTipo;   // o tipo só tem esse exemplo
+  const agora = aula.de.map(x => x.n).join();
+  ops = [...ops, ...gerarDesafios(desafio).filter(d => d.linhas.map(l => l[1]).join() !== agora)];
+  // parte principal longa (poucas estações, por turma ou material): um desafio mais curto para fechar perto dos 40 min
+  const longo = d => aquecMin(d, aula.aq.length || 7) + principalInfo(d).min + desMin(d) + ALONG > AULA_MIN + 3;
+  const curtos = ops.filter(d => !longo(d)); if (curtos.length) ops = curtos;
   const menos = Math.min(...ops.map(custoDes));
-  const d = sorteia(livre ? ops : ops.filter(d => custoDes(d) === menos));
-  aula.des = d.id; aula.de = itensDesafio(d);
+  usarDes(sorteia(livre ? ops : ops.filter(d => custoDes(d) === menos)));
 }
 // Troca um exercício por outro do mesmo movimento que ainda não está na aula (seguro para a turma, se houver), com
 // material para quem está nele e, de preferência, do nível entre o anterior e o próximo (a lista continua do mais leve
@@ -704,7 +793,13 @@ function aplicarLimites() {
       if (!t) refazer.push(x.n); else aula.pr[j] = x.ap ? {n: t, s: POR_NOME[t].p, ap: 1, no: x.no || x.n, pq: x.pq || 'turma'} : {n: t, s: POR_NOME[t].p}; }
   });
   for (const n of refazer) { const j = aula.pr.findIndex(x => x.n === n); if (j >= 0) trocarItem('pr', j, true); }
+  // o movimento não tem outro seguro livre (os seguros já estão na parte): entra um seguro de outro movimento
+  aula.pr.forEach((x, j) => { if (!fora.has(x.n)) return; const cfg = cfgTema();
+    const e = escolher(e => !fora.has(e.n) && !(cfg.semCarga && e.c), null, cfg, nomes(), new Set([...aula.pr.map(y => y.n), ...cheios('pr')]));
+    if (e && !fora.has(e.n)) aula.pr[j] = x.ap ? {n: e.n, s: e.p, ap: 1, no: x.no || x.n, pq: x.pq || 'turma'} : {n: e.n, s: e.p}; });
+  aula.pr = progressivo(aula.pr);
   for (const n of aula.aq.filter(x => fora.has(x.n)).map(x => x.n)) { const j = aula.aq.findIndex(x => x.n === n); if (j >= 0) trocarItem('aq', j, true); }
+  aula.aq = aula.aq.filter(x => !fora.has(x.n));   // aquecimento sem outro leve e seguro para o movimento: ele sai
   aula.de = itensDesafio(DES[aula.des]);
   repararMat('pr'); repararMat('aq'); semTriplo();
 }
@@ -722,23 +817,24 @@ function semTriplo() {
 function conferir() {
   ajustarN(); repararMat('pr'); repararMat('aq');
   const d = DES[aula.des]; aula.de = itensDesafio(d);
-  if (aula.de.some(x => x.pq === 'qtd')) { const c = custoDes(d); montarDesafio(null); if (custoDes(DES[aula.des]) >= c) { aula.des = d.id; aula.de = itensDesafio(d); } }
+  if (aula.de.some(x => x.pq === 'qtd')) { const c = custoDes(d); montarDesafio(null); if (custoDes(DES[aula.des]) >= c) usarDes(d); }
   semTriplo();
 }
 function montar(atual) {   // atual: a organização da aula aberta, que fica quando o tema escolhido também serve nela
   const t = tema !== 'Automático' ? tema : proximoTema();
   aula = {tema: t, org: orgDa(t, atual), grupos: [...grupos], alunos, data: new Date().toISOString(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     modo: hist[0] && hist[0].modo === 'tempo' ? 'rep' : 'tempo', sala: {}};   // circuito: por tempo ou por repetição, alternando
-  let melhor = null;
+  let melhor = null; const livre = livreDa(t, aula.org);
   for (let k = 0; k < 60; k++) {   // sorteia de novo se sair igual a uma aula da memória
-    aula.aq = []; aula.pr = []; aula.de = [];
+    aula.aq = []; aula.pr = []; aula.de = []; delete aula.desObj;
     const usados = new Set();
-    montarPrincipal(usados); montarDesafio(null, k >= 20); aula.de.forEach(x => usados.add(x.n)); montarAquec(usados); semTriplo();
+    montarPrincipal(usados, k ? livre || k % 2 === 1 : livre); montarDesafio(null, k >= 20); aula.de.forEach(x => usados.add(x.n)); montarAquec(usados); semTriplo();
     const r = repeticao(aula);
-    if (!melhor || r < melhor.r) melhor = {r, aq: aula.aq, pr: aula.pr, de: aula.de, des: aula.des};
+    if (!melhor || r < melhor.r) melhor = {r, aq: aula.aq, pr: aula.pr, de: aula.de, des: aula.des, livre: aula.livre, desObj: aula.desObj};
     if (!r) break;
   }
-  Object.assign(aula, {aq: melhor.aq, pr: melhor.pr, de: melhor.de, des: melhor.des});   // com opções muito restritas, a menos repetida
+  Object.assign(aula, {aq: melhor.aq, pr: melhor.pr, de: melhor.de, des: melhor.des, livre: melhor.livre, desObj: melhor.desObj});   // com opções muito restritas, a menos repetida
+  if (aula.desObj) DES[aula.desObj.id] = aula.desObj; else delete aula.desObj;
   salvar();
 }
 const salvar = () => { store('ad3_aula_v3', aula); lembrar(); };
@@ -758,7 +854,7 @@ function proximoTema() {
 // Muda a organização da aula aberta. Se o tema tem outro exemplo na apostila para ela (Corpo inteiro), refaz a parte principal.
 function mudarOrg(org) {
   const antes = exemplo(aula.tema, aula.org); aula.org = org;
-  if (exemplo(aula.tema, org) !== antes) montarPrincipal(new Set([...aula.aq, ...aula.de].map(x => x.n)));
+  if (!aula.livre && exemplo(aula.tema, org) !== antes) montarPrincipal(new Set([...aula.aq, ...aula.de].map(x => x.n)));
 }
 // Escolheu algo no topo: a aula se ajusta sozinha. Muda só o necessário; refaz tudo quando muda o tema.
 function ajustar(mudou) {
@@ -778,6 +874,10 @@ function ajustar(mudou) {
 // um descanso que cresce com o cansaço (30s, 45s, 60s), curto para a aula não esfriar.
 const AULA_MIN = 40, ALONG = 5, TROCA = 10, PAUSAS = [30, 45, 60];
 const pausas = v => PAUSAS.slice(0, v - 1);
+// Tempos do circuito por tempo (30s a 60s) e as escadas que sobem a cada volta, de no máximo 15s por degrau.
+const SEGS = [30, 40, 45, 60];
+const escadas = v => { const out = [], rec = (i, l) => l.length === v ? out.push(l)
+  : SEGS.slice(i).forEach((s, k) => (!l.length || s - l[l.length - 1] <= 15) && rec(i + k + 1, [...l, s])); rec(0, []); return out; };
 const somaSeg = l => l.reduce((a, b) => a + b, 0);
 // Circuito por repetição: a apostila dá 10 a 15. Mais intenso, 10; com carga, 12; os outros, 15 (escolha nossa).
 // Para a parte fechar no tempo, as repetições sobem ou descem (12 ou 15; 12 ou 10), sempre dentro dos 10 a 15 da apostila.
@@ -786,27 +886,36 @@ const REPS = (e, r = 0) => { const k = e.i ? 10 : e.c ? 12 : 15; return [k, Math
 const porRep = () => aula.org !== 'Estações' && aula.modo === 'rep';
 // Aquecimento: 2 voltas sem parar, 20s a 60s por exercício: o que fecha a aula em cerca de 40 min (sempre 5 a 10 min;
 // com menos exercícios, mais tempo em cada).
-const aqSeg = () => { const n = aula.aq.length || 7, alvo = Math.max(5, AULA_MIN - ALONG - 20 - desMin(DES[aula.des]));
+const aqSeg = (des = DES[aula.des]) => { const n = aula.aq.length || 7, alvo = Math.max(5, AULA_MIN - ALONG - prMinimo() - desMin(des));
   return [60, 45, 40, 35, 30, 25, 20].find(s => n * s * 2 / 60 <= alvo + 0.4 && n * s * 2 >= 270) || 60; };
-function principalInfo() {
-  const n = aula.pr.length, est = aula.org === 'Estações', rep = porRep(), base = 30;   // os exemplos da apostila são todos de 30s
-  const alvo = Math.min(30, Math.max(20, AULA_MIN - ALONG - aquecMin() - desMin(DES[aula.des])));
-  // circuito: 30s a 60s (ou 10 a 15 repetições) e 2 a 4 voltas; estações: 30s ON + 10s OFF. Sempre 20 a 30 min, com as
-  // trocas e os descansos entre as voltas. Por repetição, a duração é estimativa nossa: 3s por repetição.
+// Formas possíveis da parte principal. Circuito: 30s a 60s (ou 10 a 15 repetições) e 2 a 4 voltas; estações: 30s ON +
+// 10s OFF. Sempre 20 a 30 min, com as trocas e os descansos entre as voltas. Por repetição, a duração é estimativa
+// nossa: 3s por repetição. Por tempo, o circuito pode subir o tempo a cada volta (30s → 40s → 45s): a intensidade
+// cresce também nas voltas.
+function opcoesPr() {
+  const n = aula.pr.length, est = aula.org === 'Estações', rep = porRep();
   const trabalho = r => aula.pr.reduce((t, x) => { const e = POR_NOME[x.n]; return t + (e.t ? 40 : REPS(e, r) * 3); }, 0);
-  const ops = [];
-  for (const r of rep ? [0, 1, 2, 3, 4] : [0]) for (const seg of rep ? [40] : est ? [30] : [30, 40, 45, 60]) for (const v of [2, 3, 4]) {
-    const min = (v * ((rep ? trabalho(r) : n * seg) + n * TROCA) + somaSeg(pausas(v))) / 60;
-    if (Math.round(min) >= 19 && Math.round(min) <= 30) ops.push({seg, v, min, r});   // 20 a 30 min, como a apostila
+  const ops = [], formas = v => rep ? [Array(v).fill(40)] : est ? [Array(v).fill(30)] : [...SEGS.map(s => Array(v).fill(s)), ...escadas(v)];
+  for (const r of rep ? [0, 1, 2, 3, 4] : [0]) for (const v of [2, 3, 4]) for (const segs of formas(v)) {
+    const min = (segs.reduce((t, seg) => t + (rep ? trabalho(r) : n * seg) + n * TROCA, 0) + somaSeg(pausas(v))) / 60;
+    if (Math.round(min) >= 19 && Math.round(min) <= 30) ops.push({seg: segs[0], segs, sobe: segs[0] !== segs[v - 1], v, min, r});   // 20 a 30 min
   }
+  return ops;
+}
+// O mínimo que a parte principal pode durar (20 min, ou mais com poucas estações): o aquecimento se ajusta a ele.
+const prMinimo = () => { const m = opcoesPr().map(o => Math.round(o.min)).filter(m => m >= 20); return Math.max(20, m.length ? Math.min(...m) : 20); };
+function principalInfo(des = DES[aula.des]) {   // des: o desafio da aula (ou um que se está pensando em usar)
+  const n = aula.pr.length, est = aula.org === 'Estações', rep = porRep(), base = 30;   // os exemplos da apostila são todos de 30s
+  const alvo = Math.min(30, Math.max(20, AULA_MIN - ALONG - aquecMin(des) - desMin(des)));
+  const ops = opcoesPr(), trabalho = r => aula.pr.reduce((t, x) => { const e = POR_NOME[x.n]; return t + (e.t ? 40 : REPS(e, r) * 3); }, 0);
   // fecha a aula perto dos 40 min; 19 min só quando nada de 20 a 30 fecha (parte com 9 exercícios, turma muito restrita)
   let perto = ops.filter(o => Math.abs(o.min - alvo) <= 3 && Math.round(o.min) >= 20);
   if (!perto.length) perto = ops.filter(o => Math.abs(o.min - alvo) <= 3);
   if (!perto.length) ops.splice(0, ops.length, ...ops.filter(o => Math.round(o.min) >= 20));
   const lista = perto.length ? perto : ops;
-  lista.sort((a, b) => (perto.length ? a.r - b.r || Math.abs(a.seg - base) - Math.abs(b.seg - base) : 0) ||
+  lista.sort((a, b) => (perto.length ? a.r - b.r || !a.sobe - !b.sobe || Math.abs(a.seg - base) - Math.abs(b.seg - base) : 0) ||
     Math.abs(a.min - alvo) - Math.abs(b.min - alvo) || a.r - b.r || b.v - a.v);
-  const o = lista[0] || {seg: rep ? 40 : base, v: 3, r: 0, min: (3 * ((rep ? trabalho(0) : n * base) + n * TROCA) + somaSeg(pausas(3))) / 60};
+  const o = lista[0] || {seg: rep ? 40 : base, segs: Array(3).fill(rep ? 40 : base), v: 3, r: 0, min: (3 * ((rep ? trabalho(0) : n * base) + n * TROCA) + somaSeg(pausas(3))) / 60};
   const sinal = rep ? 'terminou as repetições, passa para o próximo' : 'no sinal, todos passam para o próximo';
   const como = {
     'Circuito': `cada aluno começa num exercício e segue a ordem: ${sinal}`,
@@ -818,8 +927,9 @@ function principalInfo() {
   const voltas = `${o.v} voltas, descanso entre elas: ${juntar(pausas(o.v).map(s => s + 's'))}`;
   const txt = est
     ? `${n} estações, do mais leve ao mais puxado · 30s ON / 10s OFF · ${voltas} · todos trocam juntos, no sentido ${sentido()}`
-    : `${n} exercícios, do mais leve ao mais puxado · ${rep ? 'repetições em cada um' : `${o.seg}s cada`} e 10s para trocar · ${voltas} · ${como}`;
-  return {min: Math.round(o.min), txt, seg: o.seg, rep, r: o.r, v: o.v};
+    : `${n} exercícios, do mais leve ao mais puxado · ${rep ? 'repetições em cada um e 10s para trocar' : o.sobe
+      ? `tempo sobe a cada volta: ${o.segs.map(s => s + 's').join(' → ')} · 10s para trocar` : `${o.seg}s cada e 10s para trocar`} · ${voltas} · ${como}`;
+  return {min: Math.round(o.min), txt, seg: o.seg, segs: o.segs, sobe: !!o.sobe && !rep && !est, rep, r: o.r, v: o.v};
 }
 // O que fazer em cada exercício: tempo ou repetições (o desafio já traz as repetições da apostila).
 function dose(x, bloco, p) {
@@ -827,7 +937,7 @@ function dose(x, bloco, p) {
   if (bloco === 'aq') return aqSeg() + 's' + (lado ? ', metade de cada lado' : '');
   if (aula.org === 'Estações') return '30s ON' + (lado ? ', metade de cada lado' : '');
   if (p.rep && !e.t) return `${REPS(e, p.r)} rep${lado ? ' cada lado' : ''}`;
-  return `${p.seg}s` + (lado ? ', metade de cada lado' : '');
+  return (p.sobe ? `${p.segs[0]}s → ${p.segs[p.v - 1]}s` : `${p.seg}s`) + (lado ? ', metade de cada lado' : '');
 }
 // Grupos da turma: individual, duplas (sobra vira trio), trios (sobra vira dupla) ou um grupo por estação.
 function gruposDe(a, org, n) {
@@ -867,7 +977,7 @@ function divisao() {
   return {txt: `${plural(a, 'aluno', 'alunos')}${a <= n ? ': cada um começa num exercício' : mais}`, porPosto};
 }
 const desMin = d => { const m = /^(\d+) min$/.exec(d.tempo); return m ? +m[1] : 10; };
-const aquecMin = () => Math.round(aula.aq.length * aqSeg() * 2 / 60);
+const aquecMin = (des = DES[aula.des], n = aula.aq.length) => n ? Math.round(n * aqSeg(des) * 2 / 60) : 0;
 const total = () => aquecMin() + principalInfo().min + desMin(DES[aula.des]) + ALONG;
 const dataBR = iso => { const d = new Date(iso); return d.toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'}); };
 
@@ -1158,7 +1268,7 @@ const RAPIDOS = [6, 8, 10, 12, 15, 20, 25, 30];
 const desDoTipo = t => DESAFIOS.filter(d => tipoDes(d) === t);
 function marcaDesafio(t) {
   if (t === 'Automático' || !aula || (!grupos.length && !aula.alunos)) return {};
-  const k = Math.min(...desDoTipo(t).map(d => itensDesafio(d).filter(x => x.pq === 'turma' || x.pq === 'qtd').length));
+  const k = Math.min(...[...desDoTipo(t), ...gerarDesafios(t)].map(d => itensDesafio(d).filter(x => x.pq === 'turma' || x.pq === 'qtd').length));
   return {tag: k ? `troca ${k}` : ''};
 }
 // Balões de dica: o que cada escolha faz, em uma frase (passar o mouse ou segurar o dedo).
@@ -1322,7 +1432,7 @@ function ligarVideos() {
   for (const v of vs) { if (olho) olho.observe(v); else mostrar(v, true); }
 }
 // "no lugar de": o exercício do exemplo da apostila que saiu, e por quê.
-const nota = x => !x.no ? '' : x.pq === 'qtd' ? `no lugar de ${minus(x.falta)}: só tem ${soTem(x.falta)}`
+const nota = (x, bloco) => !x.no || (x.pq === 'qtd' && bloco !== 'de' && !x.ap) ? '' : x.pq === 'qtd' ? `no lugar de ${minus(x.falta)}: só tem ${soTem(x.falta)}`
   : `no lugar de ${minus(x.no)}${x.pq === 'sala' ? ': a sala não tem o material' : ', pela turma'}`;
 // O material do exercício para a turma: quantos ficam no posto, ou quem fica sem e o que faz, ou quantos revezam.
 function matLinha(o, J, n) {
@@ -1358,13 +1468,13 @@ const materialTxt = () => aula.alunos ? (separar() ? `separar ${separar()}` : 's
 // Cada exercício fechado mostra só o nome, o que fazer e o ⇄; tocar no nome abre o resto (material, como fazer,
 // "no lugar de", versão para a turma e o vídeo). "abertos" guarda quais estão abertos enquanto a tela estiver aberta.
 const abertos = new Set();
-const item = (q, x, bloco, j, comVideo = true, ds = '', extra = '') => { const n = x.n, f = comVideo ? video(n) : '', t = etiqueta(n), o = nota(x);
+const item = (q, x, bloco, j, comVideo = true, ds = '', extra = '') => { const n = x.n, f = comVideo ? video(n) : '', t = etiqueta(n), o = nota(x, bloco);
   const det = (t ? `<small class="m">${esc(t)}</small>` : '') + [].concat(extra).filter(Boolean).map(e => `<small class="lugar">${esc(e)}</small>`).join('') + (o ? `<small class="lugar">${esc(o)}</small>` : '') +
     (comVideo && COMO[n] ? `<small class="como">${esc(COMO[n])}</small>` : '') + adaptacoes(n, bloco).map(a => `<div class="adapt">${esc(a.gs)}: ${esc(a.sub)}</div>`).join('') + f;
   const k = `${bloco}:${j}`, on = !!det && abertos.has(k);
   return `<li class="ex${on ? ' aberto' : ''}"${det ? ` data-k="${k}"` : ''}><span class="q">${esc(q)}</span>${det
     ? `<button class="n abre" data-abre="${k}" aria-expanded="${on}" data-dica="Como fazer${f ? ' e o vídeo' : ''}.">${esc(n)} <span class="seta" aria-hidden="true">▾</span></button>` : `<span class="n">${esc(n)}</span>`}
-  ${ds ? `<span class="dose">${esc(ds)}</span>` : ''}${bloco === 'de' ? '' : `<button class="ic" data-trocar="${bloco}" data-j="${j}" data-dica="Troca por outro do mesmo movimento." aria-label="Trocar ${esc(n)}">⇄</button>`}
+  ${ds ? `<span class="dose"${/→/.test(ds) ? ` data-dica="${esc(principalInfo().segs.map((s, i) => `${i + 1}ª volta: ${s}s`).join(', '))}."` : ''}>${esc(ds)}</span>` : ''}${bloco === 'de' ? '' : `<button class="ic" data-trocar="${bloco}" data-j="${j}" data-dica="Troca por outro do mesmo movimento." aria-label="Trocar ${esc(n)}">⇄</button>`}
   ${det ? `<div class="det">${det}</div>` : ''}</li>`; };
 // Botão "Expandir todos" / "Recolher todos": o que ele faz depende de como a lista está agora.
 const todosAbertos = () => { const ls = [...document.querySelectorAll('#aula li[data-k]')]; return ls.length > 0 && ls.every(li => li.classList.contains('aberto')); };
@@ -1405,33 +1515,33 @@ function render() {
     ${gs.length ? `<div class="cuidados"><b>Turma com ${esc(juntar(gs.map((g, i) => i ? g.toLowerCase() : g)))}</b><ul>
       ${gs.map(g => `<li><b>${esc(g)}:</b> ${esc(cuidadosDe(g, aula.org))}</li>`).join('')}
       <li>Desafio no ritmo de cada um, sem competir por tempo. Segurança e qualidade do movimento em primeiro lugar.</li></ul></div>` : ''}
-    <div class="blocos"><div class="bloco b-aq"><div class="bh"><span class="bn">1</span><h3>Aquecimento <small>· ${aquecMin()} min</small></h3>
+    <div class="blocos"><div class="bloco b-aq"><div class="bh"><span class="bn">1</span><h3 data-dica="Leve e sem peso: prepara o corpo para a aula.">Aquecimento <small>· ${aquecMin()} min</small></h3>
       <button class="ic" data-refazer="aq" data-dica="Monta outro aquecimento." aria-label="Outro aquecimento">↻</button></div>
       <div class="presc">${esc(aquecTxt())} · todos juntos</div>
       ${sala('aq')}<ol>${aula.aq.map((x, j) => item(j + 1, x, 'aq', j, true, dose(x, 'aq', p), ml('aq', j))).join('')}</ol></div>
-    <div class="bloco b-pr"><div class="bh"><span class="bn">2</span><h3>Parte principal <small>· ${p.min} min</small></h3>
+    <div class="bloco b-pr"><div class="bh"><span class="bn">2</span><h3 data-dica="A intensidade sobe a cada exercício${p.sobe ? ' e a cada volta' : ''}.">Parte principal <small>· ${p.min} min</small></h3>
       <button class="org" data-org data-dica="Troca o estilo da aula: circuito, em linha, dupla, trio ou estações.">${esc(aula.org)} ⇄</button>
       <button class="ic" data-refazer="pr" data-dica="Monta outra parte principal." aria-label="Outra parte principal">↻</button></div>
       <div class="presc">${esc(p.txt)}${dv.txt ? `<br><b>${esc(dv.txt)}</b>` : ''}${aula.org !== 'Estações'
         ? `<br><button class="org modo" data-modo data-dica="Alterna entre por tempo e por repetição.">${p.rep ? 'Por repetição' : 'Por tempo'} ⇄</button>` : ''}</div>
       ${sala('pr')}<ol>${aula.pr.map((x, j) => item(j + 1, x, 'pr', j, true, dose(x, 'pr', p), [naEstacao(j), ml('pr', j)])).join('')}</ol></div>
-    <div class="bloco b-de"><div class="bh"><span class="bn">3</span><h3>Desafio <small>· ${esc(d.nome)} · ${esc(d.tempo)}</small></h3>
+    <div class="bloco b-de"><div class="bh"><span class="bn">3</span><h3 data-dica="O pico da aula.">Desafio <small>· ${esc(d.nome)} · ${esc(d.tempo)}</small></h3>
       <button class="ic" data-refazer="de" data-dica="${desafio === 'Automático' ? 'Outro desafio.' : `Outro ${esc(desafio)}.`}" aria-label="Outro desafio">↻</button></div>
       <div class="presc">${esc(d.txt)}</div>
       ${sala('de')}<ol>${(() => { const vistos = new Set();
         return aula.de.map((x, j) => { const nova = !vistos.has(x.n); vistos.add(x.n); return item(x.q, x, 'de', j, nova, '', ml('de', j)); }).join(''); })()}</ol></div>
-    <div class="bloco b-al"><div class="bh"><span class="bn">4</span><h3>Alongamento <small>· ${ALONG} min</small></h3></div>
+    <div class="bloco b-al"><div class="bh"><span class="bn">4</span><h3 data-dica="Volta à calma, no fim da aula.">Alongamento <small>· ${ALONG} min</small></h3></div>
       <div class="presc">${esc(ALONG_TXT)}</div></div></div>
     <div class="acoes"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(texto())}" target="_blank" rel="noopener" data-dica="Manda a aula em texto pelo WhatsApp.">Enviar no WhatsApp</a><button class="btn" id="copiar" data-dica="Copia a aula em texto.">Copiar</button></div>
   </div>`;
   ligarVideos(); botaoTodos();
 }
-const aquecTxt = () => `1 exercício de cada movimento, do mais leve ao mais puxado · ${aqSeg()}s cada · 2 voltas, sem parar`;
+const aquecTxt = () => `1 de cada movimento, do mais leve ao mais puxado · ${aqSeg()}s cada · 2 voltas sem parar, a 2ª mais forte`;
 const ALONG_TXT = 'Volta à calma. O professor escolhe os alongamentos.';
 function texto() {
   const p = principalInfo(), d = DES[aula.des], gs = aula.grupos || [], dv = divisao();
   const pl = {aq: planoMat('aq'), pr: planoMat('pr'), de: planoMat('de')};
-  const linha = (pre, x, bloco, j) => { const n = x.n, o = nota(x), ds = dose(x, bloco, p), ml = matLinha(pl[bloco][j], juntos(bloco), n);
+  const linha = (pre, x, bloco, j) => { const n = x.n, o = nota(x, bloco), ds = dose(x, bloco, p), ml = matLinha(pl[bloco][j], juntos(bloco), n);
     return [pre + n + (etiqueta(n) ? ` (${etiqueta(n)})` : '') + (ds ? ` · ${ds}` : '') + (o ? `, ${o}` : ''), ...(ml ? [`   ↳ ${ml}`] : []),
       ...adaptacoes(n, bloco).map(a => `   ↳ ${a.gs}: ${a.sub}`)]; };
   const naSala = bloco => `Na sala: ${nomeForma(bloco)}`;
@@ -1521,7 +1631,7 @@ $('#aula').addEventListener('click', ev => {
   if (b.dataset.refazer) {
     const bloco = b.dataset.refazer, usados = nomes();
     if (bloco === 'aq') montarAquec(usados);
-    if (bloco === 'pr') montarPrincipal(usados);
+    if (bloco === 'pr') montarPrincipal(usados, true);   // outra parte principal: montagem livre, pela metodologia
     if (bloco === 'de') montarDesafio(aula.des);
     semTriplo();
   }
@@ -1540,7 +1650,7 @@ $('#sala').addEventListener('click', ev => {
   if (b.dataset.parte) { parte = b.dataset.parte; return renderSala(); }
   if (b.dataset.sala) { mudarForma(b.dataset.sala); salvar(); render(); }
 });
-if (aula && !aula.pr.some(x => x.ap)) { const ex = new Set(exemplo(aula.tema, aula.org)); aula.pr.forEach(x => { if (x.no || ex.has(x.n)) x.ap = 1; }); }
+if (aula && !aula.livre && !aula.pr.some(x => x.ap)) { const ex = new Set(exemplo(aula.tema, aula.org)); aula.pr.forEach(x => { if (x.no || ex.has(x.n)) x.ap = 1; }); }
 if (aula && aula.de.length !== DES[aula.des].linhas.length) aula.de = itensDesafio(DES[aula.des]);
 if (!aula) montar();   // abre já com uma aula pronta; cada escolha no topo ajusta essa aula
 // Créditos dos vídeos, no fim da página (a licença pede o nome do autor e o link do original).
