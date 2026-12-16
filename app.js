@@ -380,11 +380,15 @@ function orgsDaTurma(t, manual = tema !== 'Automático') {
   const ruim = r.orgs.find(o => !boas.includes(o));
   return {orgs: boas, material: true, motivo: `${r.motivo} Pelo material, ${minus(boas[0])} (${minus(ruim)} faltaria ${falta(ruim)}).`};
 }
-// Exercícios da parte principal: a regra da apostila é 8 a 10. Com mais de 8 grupos, 10 postos: cada grupo com o seu
-// (menos gente e menos material em cada um). Nunca 9: a aula passaria dos 40 min.
+// Exercícios da parte principal: a regra do circuito na apostila é 8 a 10. Com mais de 8 grupos, 10 postos: cada grupo
+// com o seu (menos gente e menos material em cada um). Nunca 9: a aula passaria dos 40 min.
+// Estações (a apostila não fixa quantas): 10, com 30s ON / 10s OFF são 3 voltas em cerca de 21 min (8 não dão 20 min
+// com 3 voltas e passam dos 40 da aula com 4). De 22 alunos em diante, 11: mais duplas e menos trios (22 = 11 duplas,
+// em vez de 8 duplas e 2 trios; 21 fica com 10, 9 duplas e 1 trio, sem ninguém sozinho); 3 voltas em cerca de 23 min.
+const nEstacoes = a => a >= 22 ? 11 : 10;
 function nPrincipal(org, a) {
   if (org === 'Em linha') return N_PRINCIPAL;
-  if (org === 'Estações') return 10;   // 30s ON / 10s OFF: com 8 estações, 3 voltas não dão 20 min e 4 passam dos 40 da aula
+  if (org === 'Estações') return nEstacoes(a || 0);
   return gruposDe(a, org, 10).length > N_PRINCIPAL ? 10 : N_PRINCIPAL;
 }
 // O quanto o material da sala aperta o exemplo da apostila para o tema nesse estilo: quantos exercícios trocariam (nem
@@ -523,10 +527,12 @@ function doExemplo(nome, cfg, usados, noBloco) {
 // Quantos fazem o exercício ao mesmo tempo. Aquecimento, desafio e em linha: a turma toda, cada um com o seu material
 // (o mesmo serve para os exercícios da parte). Nos postos: só quem está nele, e o material fica no posto.
 const juntos = bloco => bloco !== 'pr' || aula.org === 'Em linha';
+// Nos postos, os grupos giram: cada posto recebe, numa das rodadas, o maior grupo (o trio que sobrou, ou duas duplas
+// juntas), então o material de cada posto conta com ele.
 function naVez(bloco, j, n) {
   const a = aula.alunos || 0; if (!a) return 0;
   if (juntos(bloco)) return a;
-  const P = postos(a, aula.org, n)[j]; return P ? P.reduce((t, k) => t + k, 0) : 0;
+  return Math.max(...postos(a, aula.org, n).map(g => g.reduce((t, k) => t + k, 0)));
 }
 // Quem tem material em cada exercício (tem: quantos de cada), quantos ficam sem (falta) e o que fazem (alt: outro do
 // mesmo movimento, com o material que sobrou); sem outro, revezam (rev). Nos postos, o material é repartido: primeiro
@@ -550,10 +556,14 @@ function planoMat(bloco, itens = aula[bloco]) {
       altDe[n] = altPara(n, o.falta, livre, noBloco, fora, bloco);
       if (altDe[n]) { noBloco.add(altDe[n].n); if (!J) for (const [m, k] of Object.entries(altDe[n].tem)) resto[m] -= k; }
     }
-    if (altDe[n]) o.alt = altDe[n]; else o.rev = o.serve ? Math.ceil(o.P / o.serve) : 0;
+    if (altDe[n]) o.alt = altDe[n];
+    else if (bloco === 'aq' && precisa(n).every(m => SEM_ELE.has(m))) o.sem = true;   // aquecimento: faz o movimento sem
+    else o.rev = o.serve ? Math.ceil(o.P / o.serve) : 0;
   }
   return out;
 }
+// No aquecimento (leve, sem parar), quem fica sem elástico ou sem cone faz o mesmo movimento sem ele: ninguém espera.
+const SEM_ELE = new Set(['elástico', 'cones']);
 // Outro exercício do mesmo movimento para k pessoas, com o material livre: a regressão da lista, senão o mais parecido.
 // Nunca um que já está na parte; no desafio, com repetições contáveis; no aquecimento, sem prancha. "qualquer": sem
 // nenhum desses, um de outro movimento (o mais perto do nível).
@@ -676,7 +686,7 @@ function garantirPicos() {
   }
   aula.pr = ordemPr(aula.pr);
 }
-// A turma ou o estilo mudou o número de postos (8 ou 10): tira um que o app pôs (nunca da apostila) ou completa.
+// A turma ou o estilo mudou o número de postos (8, 10 ou 11 estações): tira um que o app pôs (nunca da apostila) ou completa.
 function ajustarN() {
   const N = nPrincipal(aula.org, aula.alunos || 0);
   while (aula.pr.length > N) {
@@ -765,7 +775,7 @@ function montarDesafio(evitar, livre = false) {
   const agora = aula.de.map(x => x.n).join();
   ops = [...ops, ...gerarDesafios(desafio).filter(d => d.linhas.map(l => l[1]).join() !== agora)];
   // parte principal longa (poucas estações, por turma ou material): um desafio mais curto para fechar perto dos 40 min
-  const longo = d => aquecMin(d, aula.aq.length || 7) + principalInfo(d).min + desMin(d) + ALONG > AULA_MIN + 3;
+  const longo = d => aquecMin(d, aula.aq.length || 7) + principalInfo(d).min + desMin(d) + ALONG > AULA_MIN + 2;
   const curtos = ops.filter(d => !longo(d)); if (curtos.length) ops = curtos;
   const menos = Math.min(...ops.map(custoDes));
   usarDes(sorteia(livre ? ops : ops.filter(d => custoDes(d) === menos)));
@@ -821,12 +831,13 @@ function semTriplo() {
     const j = aula.aq.indexOf(x); if (j >= 0 && trocarItem('aq', j, foraTurma().size > 0) < 0) aula.aq.splice(aula.aq.indexOf(x), 1);
   }
 }
-// Depois de mudar turma, estilo, material ou quem está na turma: postos (8 ou 10), material de cada parte, desafio
+// Depois de mudar turma, estilo, material ou quem está na turma: postos (8, 10 ou 11), material de cada parte, desafio
 // (outro exemplo do mesmo tipo, se o material não der para o atual) e repetição.
 function conferir() {
   ajustarN(); repararMat('pr'); repararMat('aq');
   const d = DES[aula.des]; aula.de = itensDesafio(d);
   if (aula.de.some(x => x.pq === 'qtd')) { const c = custoDes(d); montarDesafio(null); if (custoDes(DES[aula.des]) >= c) usarDes(d); }
+  else if (total() > AULA_MIN + 2) montarDesafio(null);   // a parte principal cresceu (mais estações): um desafio mais curto
   semTriplo();
 }
 function montar(atual) {   // atual: a organização da aula aberta, que fica quando o tema escolhido também serve nela
@@ -881,8 +892,8 @@ function ajustar(mudou) {
 /* ==== Tempos e repetições ==== */
 // Aula da AD3: cerca de 40 min, com 5 min de alongamento no fim (o professor escolhe os alongamentos). O descanso entra
 // na conta: 10s para trocar de exercício (nas estações, o 10s OFF da apostila) e, entre as voltas da parte principal,
-// um descanso que cresce com o cansaço (30s, 45s, 60s), curto para a aula não esfriar.
-const AULA_MIN = 40, ALONG = 5, TROCA = 10, PAUSAS = [30, 45, 60];
+// só uma pausa para água, que cresce um pouco com o cansaço (30s, 40s, 45s): a aula não esfria.
+const AULA_MIN = 40, ALONG = 5, TROCA = 10, PAUSAS = [30, 40, 45];
 const pausas = v => PAUSAS.slice(0, v - 1);
 // Tempos do circuito por tempo (30s a 60s) e as escadas que sobem a cada volta, de no máximo 15s por degrau.
 const SEGS = [30, 40, 45, 60];
@@ -940,7 +951,7 @@ function principalInfo(des = DES[aula.des]) {   // des: o desafio da aula (ou um
     'Em dupla': 'cada dupla começa num exercício e os dois fazem lado a lado; no sinal, todas as duplas passam para o próximo',
     'Em trio': 'cada trio começa num exercício e os três fazem juntos; no sinal, todos os trios passam para o próximo',
   }[aula.org] || '';
-  const voltas = `${o.v} voltas, descanso entre elas: ${juntar(pausas(o.v).map(s => s + 's'))}`;
+  const voltas = `${o.v} voltas, entre elas só água: ${juntar(pausas(o.v).map(s => s + 's'))}`;
   const ordem = espalhada() ? 'leve e puxado intercalados' : 'do mais leve ao mais puxado', sinal = porSinal();
   const tempo = o.sobe ? `tempo sobe a cada volta: ${o.segs.map(s => s + 's').join(' → ')}` : `${o.seg}s cada`;
   const txt = est
@@ -967,10 +978,12 @@ function gruposDe(a, org, n) {
     return r === 0 ? Array(t).fill(3) : r === 2 ? [...Array(t).fill(3), 2] : [...Array(t - 1).fill(3), 2, 2]; }
   return Array(a).fill(1);
 }
-// Onde cada grupo começa: espalhados pelos postos; com mais grupos que postos, mais de um no mesmo posto.
+// Onde cada grupo começa: espalhados pelos postos; com mais grupos que postos, mais de um no mesmo posto: o maior grupo
+// (o trio que sobrou) fica sozinho e os que sobram entram onde tem menos gente (2 duplas juntas, nunca dupla com trio).
 function postos(a, org, n) {
-  const gs = gruposDe(a, org, n), P = Array.from({length: n}, () => []);
-  gs.forEach((g, i) => P[gs.length <= n ? Math.floor(i * n / gs.length) : i % n].push(g));
+  const gs = gruposDe(a, org, n), P = Array.from({length: n}, () => []), soma = p => p.reduce((t, k) => t + k, 0);
+  if (gs.length <= n) gs.forEach((g, i) => P[Math.floor(i * n / gs.length)].push(g));
+  else [...gs].sort((x, y) => y - x).forEach(g => P.reduce((m, p) => soma(p) < soma(m) ? p : m).push(g));
   return P;
 }
 const plural = (k, um, varios) => `${k} ${k > 1 ? varios : um}`;
@@ -981,12 +994,17 @@ function divisao() {
   const gs = gruposDe(a, org, n), P = postos(a, org, n), porPosto = Math.max(...P.map(g => g.reduce((t, k) => t + k, 0)));
   if (org === 'Estações') {
     if (a <= n) return {txt: `${plural(a, 'aluno', 'alunos')}: 1 por estação${a < n ? `, ${plural(n - a, 'estação livre', 'estações livres')} na rodada` : ''}`, porPosto: 1};
-    const base = Math.floor(a / n), resto = a % n;
+    const base = Math.floor(a / n), resto = a % n, c = {}; gs.forEach(g => c[g] = (c[g] || 0) + 1);
+    // grupos de 2 e 3: duplas e trios, um em cada estação
+    if (base >= 2 && base + (resto ? 1 : 0) <= 3) return {txt: `${a} alunos: ${[c[2] && plural(c[2], 'dupla', 'duplas'), c[3] && plural(c[3], 'trio', 'trios')]
+      .filter(Boolean).join(' e ')}, ${gs.length > 1 ? 'um grupo em cada estação' : 'na estação'}`, porPosto};
     return {txt: `${a} alunos: ${resto ? `${plural(resto, 'estação', 'estações')} com ${base + 1} e ${n - resto} com ${base}` : `${base} por estação`}`, porPosto};
   }
   if (org === 'Em linha') { const f = fileiras(a, pede('pr')).rows; return {txt: `${plural(a, 'aluno', 'alunos')} em ${plural(f, 'fileira', 'fileiras')}`, porPosto: 0}; }
-  const mais = porPosto > (org === 'Circuito' ? 1 : 3) ? ` · até ${porPosto} no mesmo exercício` : '';
-  if (org === 'Em dupla' || org === 'Em trio') {
+  let mais = porPosto > (org === 'Circuito' ? 1 : 3) ? ` · até ${porPosto} no mesmo exercício` : '';
+  if (org === 'Em dupla' || org === 'Em trio') {   // mais grupos que postos: 2 grupos juntos num posto, e giram juntos
+    const dobra = P.filter(g => g.length > 1), so2 = dobra.every(g => g.every(k => k === 2)), so3 = dobra.every(g => g.every(k => k === 3));
+    if (dobra.length) mais = ` · ${dobra.length > 1 ? `${dobra.length} postos` : '1 posto'} com 2 ${so2 ? 'duplas juntas' : so3 ? 'trios juntos' : 'grupos juntos'}`;
     if (gs.length < 2) return {txt: `${plural(a, 'aluno', 'alunos')}: um grupo só`, porPosto};
     const c = {2: 0, 3: 0}; gs.forEach(g => c[g]++);
     const partes = org === 'Em dupla' ? [c[2] && plural(c[2], 'dupla', 'duplas'), c[3] && plural(c[3], 'trio', 'trios')]
@@ -1260,12 +1278,13 @@ function legendaSala(bloco) {
   if (bloco !== 'pr' || org === 'Em linha') {   // cada um no seu lugar: o espaço que os exercícios pedem
     if (nec.chao.length) t.push(`${juntar(nec.chao)}: um colchonete para cada um.`);
     if (nec.salto.length) t.push(`${juntar(nec.salto)}: um braço e meio de espaço de cada lado.`);
-    if (nec.anda.length) t.push(`${juntar(nec.anda)}: ${f === 'linha' ? 'cada fileira vai e volta, uma por vez' : f === 'roda' ? 'a roda anda junto, no mesmo sentido' : 'metade vai e volta, depois a outra metade'}.`);
+    if (nec.anda.length) t.push(`${juntar(nec.anda)}: ${f === 'roda' ? 'a roda anda junto, no mesmo sentido' : 'todos vão e voltam juntos, mantendo a distância'}.`);
   }
   if (f === 'grupos') t.push(bloco === 'aq' ? 'Cada grupo já na sua estação, professor no meio.' : 'Cada grupo no seu canto, professor no meio.');
   if (bloco === 'pr' && org === 'Em linha') t.push('Todos no mesmo exercício, trocam juntos.');
   else if (bloco === 'pr') {
     t.push(`${f.startsWith('ida') ? 'Postos em duas fileiras, ida e volta' : 'Postos em volta da sala, na ordem da lista'}, com o material no lugar. ${quem} começa num posto e segue a seta${org === 'Estações' ? `, sentido ${sentido()}` : ''}.`);
+    if (org !== 'Circuito' && postos(N, org, aula.pr.length).some(g => g.length > 1)) t.push('Onde começam 2 grupos, eles seguem juntos.');
     if (nec.chao.length) t.push(`Colchonetes no posto de ${juntar(nec.chao.map(minus))}.`);
     if (nomesB.includes('Wall ball')) t.push('Wall ball: posto na parede.');
     const anda = nomesB.filter(n => ['Corrida lateral em cones', 'Farmer walk', 'Crawling'].includes(n));
@@ -1459,8 +1478,10 @@ function matLinha(o, J, n) {
   const tem = juntar(Object.entries(o.tem).map(([m, k]) => unid(m, k)));
   const ini = !tem ? `Sem ${juntar(usa(n).map(m => UNID[m][0]))} sobrando` : J ? `Só ${tem}` : `No posto: ${tem}`;
   if (!o.falta) return ini;
-  if (o.alt) { const et = etiqueta(o.alt.n); return `${ini}; ${o.falta === 1 ? 'quem ficar sem faz' : `os outros ${o.falta} fazem`} ${minus(o.alt.n)}${et ? ` (${et})` : ''}`; }
+  // no posto, quem fez o outro troca com quem tem o material na metade do tempo: todos fazem os dois
+  if (o.alt) { const et = etiqueta(o.alt.n); return `${ini}; ${o.falta === 1 ? 'quem ficar sem faz' : `os outros ${o.falta} fazem`} ${minus(o.alt.n)}${et ? ` (${et})` : ''}${!J && o.serve >= o.falta ? '; trocam na metade' : ''}`; }
   if (o.chao) return `${ini}; ${o.falta === 1 ? 'quem ficar sem faz' : `os outros ${o.falta} fazem`} no chão`;
+  if (o.sem) return `${ini}; ${o.falta === 1 ? 'quem ficar sem faz' : `os outros ${o.falta} fazem`} o movimento sem ${juntar(precisa(n).map(m => m === 'cones' ? 'o cone' : 'o ' + m))}`;
   if (o.rev) return `${ini} para ${o.P}: revezam`;
   return `${ini}: ${o.falta === 1 ? 'quem ficar sem faz' : `${o.falta} fazem`} sem o material`;
 }
